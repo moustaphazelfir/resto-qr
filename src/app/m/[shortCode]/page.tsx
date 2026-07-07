@@ -7,6 +7,7 @@ import { Coffee, Wine, Beer, Utensils, IceCream, GlassWater, Martini, ChefHat } 
 
 export default function PublicMenuPage({ params }: { params: { shortCode: string } }) {
   const [menuData, setMenuData] = useState<any>(null);
+  const [menuTitle, setMenuTitle] = useState<string>("");
   const [restaurant, setRestaurant] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +47,10 @@ export default function PublicMenuPage({ params }: { params: { shortCode: string
         // Récupérer le restaurant
         const { data: restoData } = await supabase.from("restaurants").select("*").eq("id", targetRestaurantId).limit(1);
         if (restoData && restoData.length > 0) setRestaurant(restoData[0]);
+
+        // Récupérer les détails du menu (titre)
+        const { data: menuInfo } = await supabase.from("menus").select("title").eq("id", targetMenuId).maybeSingle();
+        if (menuInfo) setMenuTitle(menuInfo.title);
 
         // Récupérer le menu complet
         const { data: categories } = await supabase
@@ -107,22 +112,34 @@ export default function PublicMenuPage({ params }: { params: { shortCode: string
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 pb-24 selection:bg-[#1062FE]/30">
-      {/* Header (Hero) avec plus d'espace */}
-      <div className="relative pt-24 pb-20 px-6 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-b from-[#1062FE]/15 to-transparent pointer-events-none" />
-        <div className="relative z-10 text-center space-y-6">
-          <ScrollReveal>
-            <div className="inline-block px-4 py-1.5 mb-2 rounded-full bg-slate-900 border border-slate-800 text-xs font-bold text-[#1062FE] tracking-widest uppercase shadow-[0_0_15px_rgba(16,98,254,0.15)]">
-              Menu Digital
-            </div>
-          </ScrollReveal>
-          <ScrollReveal delay={100}>
-            <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white drop-shadow-md">
-              {restaurant?.name || "L'Établissement"}
-            </h1>
-          </ScrollReveal>
-        </div>
+    <main className="min-h-screen bg-slate-950 text-slate-100 pb-24 selection:bg-[#1062FE]/30 font-sans">
+      {/* Header (Hero) inspiré du PDF Le Nox */}
+      <div className="relative pt-16 pb-12 px-6 overflow-hidden text-center space-y-4">
+        <div className="absolute inset-0 bg-gradient-to-b from-[#1062FE]/10 to-transparent pointer-events-none" />
+        
+        <ScrollReveal>
+          <p className="text-xs font-semibold tracking-[0.25em] uppercase text-slate-400">
+            {restaurant?.address ? restaurant.address.split(' · ').pop() : "MÂCON · SAÔNE ET LOIRE"}
+          </p>
+        </ScrollReveal>
+        
+        <ScrollReveal delay={100}>
+          <h1 className="text-5xl sm:text-6xl font-black tracking-wider text-white uppercase font-sans">
+            {restaurant?.name || "LE NOX"}
+          </h1>
+        </ScrollReveal>
+
+        <ScrollReveal delay={150}>
+          <p className="text-xs font-medium uppercase tracking-[0.15em] text-slate-400">
+            Pub · Lounge · Bar
+          </p>
+        </ScrollReveal>
+
+        <ScrollReveal delay={200}>
+          <div className="inline-block mt-4 px-8 py-2 bg-[#B8955B] text-slate-950 font-extrabold text-sm uppercase tracking-[0.2em] rounded-sm shadow-lg shadow-yellow-950/20">
+            {menuTitle || "CARTE DES BOISSONS"}
+          </div>
+        </ScrollReveal>
       </div>
 
       {/* Menu Categories */}
@@ -177,9 +194,18 @@ export default function PublicMenuPage({ params }: { params: { shortCode: string
         })}
       </div>
       
-      {/* Footer */}
-      <div className="mt-24 py-10 border-t border-slate-900 text-center">
-        <p className="text-xs font-semibold tracking-wider uppercase text-slate-600">
+      {/* Footer inspiré du PDF Le Nox */}
+      <div className="mt-24 py-12 border-t border-slate-900 text-center space-y-4 px-6 max-w-md mx-auto">
+        <p className="text-xs text-slate-500 font-medium">
+          Tous les prix sont indiqués TTC · Service compris
+        </p>
+        <p className="text-xs text-slate-500 italic max-w-xs mx-auto">
+          L'abus d'alcool est dangereux pour la santé — À consommer avec modération
+        </p>
+        <p className="text-xs font-bold text-[#1062FE] tracking-wide">
+          {restaurant?.name || "Le Nox"} · {restaurant?.address || "24 Rue des Essards · Mâcon (71000)"}
+        </p>
+        <p className="text-[10px] font-semibold tracking-wider uppercase text-slate-700 pt-4">
           Menu propulsé par <span className="text-[#1062FE]">RestoQR</span>
         </p>
       </div>

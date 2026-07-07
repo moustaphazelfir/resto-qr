@@ -74,8 +74,14 @@ export default function MenuEditorByIdPage() {
 
   const toggleStatus = async () => {
     const newStatus = menuStatus === "published" ? "draft" : "published";
-    await supabase.from("menus").update({ status: newStatus }).eq("id", menuId);
+    const previousStatus = menuStatus;
     setMenuStatus(newStatus);
+    
+    const { error } = await supabase.from("menus").update({ status: newStatus }).eq("id", menuId);
+    if (error) {
+      setMenuStatus(previousStatus);
+      alert("Erreur lors du changement de statut: " + error.message);
+    }
   };
 
   // --- CATEGORIES ---
@@ -95,7 +101,14 @@ export default function MenuEditorByIdPage() {
 
   const handleDeleteCategory = async (id: string) => {
     if (!window.confirm("Supprimer cette catégorie et tous ses plats ?")) return;
-    await supabase.from("categories").delete().eq("id", id); fetchMenuData();
+    const previousCategories = [...categories];
+    setCategories(prev => prev.filter(c => c.id !== id));
+    
+    const { error } = await supabase.from("categories").delete().eq("id", id);
+    if (error) {
+      setCategories(previousCategories);
+      alert("Erreur lors de la suppression de la catégorie: " + error.message);
+    }
   };
 
   const onDragEnd = async (result: DropResult) => {
@@ -158,7 +171,17 @@ export default function MenuEditorByIdPage() {
 
   const handleDeleteItem = async (itemId: string) => {
     if (!window.confirm("Supprimer ce plat ?")) return;
-    await supabase.from("items").delete().eq("id", itemId); fetchMenuData();
+    const previousCategories = [...categories];
+    setCategories(prev => prev.map(c => ({
+      ...c,
+      items: c.items ? c.items.filter((i: any) => i.id !== itemId) : []
+    })));
+
+    const { error } = await supabase.from("items").delete().eq("id", itemId);
+    if (error) {
+      setCategories(previousCategories);
+      alert("Erreur lors de la suppression du plat: " + error.message);
+    }
   };
 
   if (isLoading) return (

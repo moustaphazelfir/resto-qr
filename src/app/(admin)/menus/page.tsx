@@ -112,14 +112,28 @@ export default function MenusListPage() {
 
   const handleDelete = async (id: string) => {
     if (!window.confirm("Supprimer cette carte et tout son contenu ? Cette action est irréversible.")) return;
-    await supabase.from("menus").delete().eq("id", id);
-    fetchMenus();
+    const previousMenus = [...menus];
+    // Mise à jour optimiste
+    setMenus(prev => prev.filter(m => m.id !== id));
+    
+    const { error } = await supabase.from("menus").delete().eq("id", id);
+    if (error) {
+      setMenus(previousMenus);
+      alert("Erreur lors de la suppression de la carte: " + error.message);
+    }
   };
 
   const handleToggleStatus = async (menu: any) => {
     const newStatus = menu.status === "published" ? "draft" : "published";
-    await supabase.from("menus").update({ status: newStatus }).eq("id", menu.id);
-    fetchMenus();
+    const previousMenus = [...menus];
+    // Mise à jour optimiste
+    setMenus(prev => prev.map(m => m.id === menu.id ? { ...m, status: newStatus } : m));
+
+    const { error } = await supabase.from("menus").update({ status: newStatus }).eq("id", menu.id);
+    if (error) {
+      setMenus(previousMenus);
+      alert("Erreur lors du changement de statut: " + error.message);
+    }
   };
 
   const statusBadge = (status: string) => {
