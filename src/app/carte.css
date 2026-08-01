@@ -1,0 +1,450 @@
+/* ==========================================================================
+   Carte publique « Le Nox » — feuille de style dédiée.
+   Portée : tout est préfixé .nox / .nox-*, rien ne fuit vers l'admin.
+
+   Direction : noir chaud et laiton patiné. Bodoni Moda (didone, registre
+   étiquette de spiritueux) pour l'enseigne, les catégories et les prix ;
+   Jost (géométrique) pour les articles et l'interface.
+   ========================================================================== */
+
+.nox {
+  --ink: #14110f; /* encre, noir chaud à sous-ton brun */
+  --ink-raised: #1d1917; /* surfaces surélevées */
+  --ink-line: #2a2320; /* séparateurs pleins */
+  --brass: #b8955b; /* laiton patiné, accent */
+  --brass-lit: #e3c88d; /* laiton clair, texte accentué */
+  --chalk: #f2ede4; /* craie, texte principal */
+  --smoke: #9a9086; /* fumée, texte secondaire */
+  --rule: rgba(184, 149, 91, 0.32); /* filets de conduite */
+
+  --display: var(--font-display), "Didot", Georgia, serif;
+  --body: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+}
+
+.nox-page {
+  min-height: 100vh;
+  background: var(--ink);
+  color: var(--chalk);
+  font-family: var(--body);
+  padding-bottom: 4rem;
+  -webkit-font-smoothing: antialiased;
+}
+
+.nox ::selection {
+  background: var(--brass);
+  color: var(--ink);
+}
+
+.nox :focus-visible {
+  outline: 2px solid var(--brass-lit);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* ------------------------------- En-tête -------------------------------- */
+
+.nox-hero {
+  text-align: center;
+  padding: 3.25rem 1.5rem 2rem;
+}
+
+.nox-eyebrow {
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--smoke);
+}
+
+.nox-enseigne {
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(2.75rem, 13vw, 4.25rem);
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--chalk);
+  margin: 0.75rem 0 0.5rem;
+}
+
+.nox-baseline {
+  font-size: 0.6875rem;
+  font-weight: 300;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.nox-titre-carte {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.875rem;
+  margin-top: 1.75rem;
+}
+
+.nox-titre-carte h2 {
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 0.9375rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brass-lit);
+  white-space: nowrap;
+}
+
+.nox-trait {
+  display: block;
+  height: 1px;
+  width: clamp(1.5rem, 12vw, 4rem);
+  background: linear-gradient(to right, transparent, var(--brass));
+}
+
+.nox-titre-carte .nox-trait:last-child {
+  background: linear-gradient(to left, transparent, var(--brass));
+}
+
+/* ------------------------------ Recherche ------------------------------- */
+
+.nox-barre {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 0.75rem 1rem;
+  background: color-mix(in srgb, var(--ink) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--ink-line);
+}
+
+.nox-recherche {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 0 0.875rem;
+  height: 2.875rem;
+  background: var(--ink-raised);
+  border: 1px solid var(--ink-line);
+  border-radius: 999px;
+  transition: border-color 200ms ease;
+}
+
+/* Le conteneur porte seul l'état de focus : pas de double contour sur l'input. */
+.nox-recherche:focus-within {
+  border-color: var(--brass);
+  box-shadow: 0 0 0 3px rgba(184, 149, 91, 0.16);
+}
+
+.nox-recherche__champ:focus-visible {
+  outline: none;
+}
+
+.nox-recherche__icone {
+  width: 1.0625rem;
+  height: 1.0625rem;
+  color: var(--smoke);
+  flex-shrink: 0;
+}
+
+.nox-recherche__champ {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--chalk);
+  font-family: var(--body);
+  font-size: 0.9375rem; /* ≥16px sur iOS empêcherait le zoom ; 15px + viewport ok */
+  font-weight: 400;
+}
+
+.nox-recherche__champ::placeholder {
+  color: var(--smoke);
+}
+
+.nox-recherche__champ::-webkit-search-cancel-button {
+  display: none;
+}
+
+.nox-compteur {
+  max-width: 42rem;
+  margin: 0.5rem auto 0;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+/* ------------------------------ Catégories ------------------------------ */
+
+.nox-liste {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.nox-categorie {
+  border-bottom: 1px solid var(--ink-line);
+  scroll-margin-top: 5rem; /* la barre de recherche collante ne masque pas l'en-tête */
+}
+
+.nox-categorie h3 {
+  margin: 0;
+}
+
+.nox-categorie__tete {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  padding: 1.125rem 0.25rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+.nox-categorie__tete:disabled {
+  cursor: default;
+}
+
+.nox-categorie__icone {
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--brass);
+  flex-shrink: 0;
+}
+
+.nox-categorie__nom {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: 1.0625rem;
+  letter-spacing: 0.02em;
+  color: var(--chalk);
+  transition: color 180ms ease;
+}
+
+.nox-categorie__tete:hover:not(:disabled) .nox-categorie__nom {
+  color: var(--brass-lit);
+}
+
+.nox-categorie__compte {
+  font-family: var(--display);
+  font-size: 0.75rem;
+  color: var(--smoke);
+  font-variant-numeric: tabular-nums;
+}
+
+.nox-categorie__chevron {
+  width: 1.0625rem;
+  height: 1.0625rem;
+  color: var(--brass);
+  flex-shrink: 0;
+  transition: transform 320ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.nox-categorie__chevron.est-ouverte {
+  transform: rotate(180deg);
+}
+
+/* Dépliage sans mesure de hauteur en JS : 0fr → 1fr. */
+.nox-panneau {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 340ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.nox-panneau[data-ouvert="true"] {
+  grid-template-rows: 1fr;
+}
+
+.nox-panneau__masque {
+  overflow: hidden;
+}
+
+/* ------------------------------- Articles ------------------------------- */
+
+.nox-articles {
+  list-style: none;
+  margin: 0;
+  /* Aligné sous le nom de la catégorie (largeur icône + gouttière). */
+  padding: 0.25rem 0.25rem 1.5rem 2.25rem;
+  display: grid;
+  gap: 1.125rem;
+}
+
+@media (min-width: 40rem) {
+  .nox-articles {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 2.5rem;
+  }
+}
+
+.nox-article {
+  min-width: 0;
+}
+
+.nox-article--epuise {
+  opacity: 0.45;
+}
+
+.nox-nom {
+  font-family: var(--body);
+  font-weight: 500;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  color: var(--chalk);
+}
+
+.nox-formats {
+  margin-top: 0.3125rem;
+  display: grid;
+  gap: 0.1875rem;
+}
+
+/* L'élément signature : contenance — filet de conduite — prix. */
+.nox-tarif {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.nox-mesure {
+  font-size: 0.75rem;
+  font-weight: 300;
+  letter-spacing: 0.06em;
+  color: var(--smoke);
+  white-space: nowrap;
+}
+
+.nox-filet {
+  flex: 1;
+  min-width: 1.5rem;
+  height: 0;
+  border-bottom: 1px dotted var(--rule);
+  transform: translateY(-0.2em);
+}
+
+.nox-prix {
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: 0.9375rem;
+  color: var(--brass-lit);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nox-description {
+  margin-top: 0.3125rem;
+  font-size: 0.75rem;
+  font-weight: 300;
+  line-height: 1.5;
+  color: var(--smoke);
+}
+
+.nox-epuise {
+  display: inline-block;
+  margin-top: 0.375rem;
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--smoke);
+  border: 1px solid var(--ink-line);
+  border-radius: 999px;
+  padding: 0.125rem 0.5rem;
+}
+
+/* ---------------------------- Résultat vide ----------------------------- */
+
+.nox-vide {
+  text-align: center;
+  padding: 4rem 1rem;
+  color: var(--smoke);
+  font-size: 0.9375rem;
+}
+
+.nox-bouton-vide {
+  margin-top: 1.25rem;
+  padding: 0.625rem 1.375rem;
+  background: none;
+  border: 1px solid var(--brass);
+  border-radius: 999px;
+  color: var(--brass-lit);
+  font-family: var(--body);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.nox-bouton-vide:hover {
+  background: var(--brass);
+  color: var(--ink);
+}
+
+/* -------------------------------- Pied ---------------------------------- */
+
+.nox-pied {
+  max-width: 30rem;
+  margin: 3.5rem auto 0;
+  padding: 2rem 1.5rem 0;
+  border-top: 1px solid var(--ink-line);
+  text-align: center;
+  display: grid;
+  gap: 0.75rem;
+  font-size: 0.6875rem;
+  font-weight: 300;
+  line-height: 1.6;
+  color: var(--smoke);
+}
+
+.nox-pied__loi {
+  font-style: italic;
+}
+
+.nox-pied__resto {
+  font-family: var(--display);
+  font-size: 0.75rem;
+  font-style: normal;
+  color: var(--brass);
+  letter-spacing: 0.04em;
+}
+
+/* ---------------------------- Carte absente ----------------------------- */
+
+.nox-introuvable {
+  display: grid;
+  place-items: center;
+  padding: 2rem 1.5rem;
+  text-align: center;
+}
+
+.nox-introuvable__texte {
+  max-width: 24rem;
+  margin: 1rem auto 0;
+  font-size: 0.875rem;
+  font-weight: 300;
+  line-height: 1.7;
+  color: var(--smoke);
+}
+
+/* --------------------------- Confort & a11y ----------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .nox *,
+  .nox *::before,
+  .nox *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
