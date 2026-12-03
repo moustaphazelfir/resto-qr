@@ -2,20 +2,21 @@
    Carte publique « Le Nox » — feuille de style dédiée.
    Portée : tout est préfixé .nox / .nox-*, rien ne fuit vers l'admin.
 
-   Direction : noir chaud et laiton patiné. Bodoni Moda (didone, registre
-   étiquette de spiritueux) pour l'enseigne, les catégories et les prix ;
-   Jost (géométrique) pour les articles et l'interface.
+   Direction : blanc cassé lumineux, encre charbon et laiton patiné.
+   Bodoni Moda (didone, registre étiquette de spiritueux) pour l'enseigne,
+   les catégories et les prix ; Jost (géométrique) pour les articles et
+   l'interface.
    ========================================================================== */
 
 .nox {
-  --ink: #14110f; /* encre, noir chaud à sous-ton brun */
-  --ink-raised: #1d1917; /* surfaces surélevées */
-  --ink-line: #2a2320; /* séparateurs pleins */
-  --brass: #b8955b; /* laiton patiné, accent */
-  --brass-lit: #e3c88d; /* laiton clair, texte accentué */
-  --chalk: #f2ede4; /* craie, texte principal */
-  --smoke: #9a9086; /* fumée, texte secondaire */
-  --rule: rgba(184, 149, 91, 0.32); /* filets de conduite */
+  --ink: #f4f1ea; /* blanc sablé / cassé tirant légèrement vers le gris */
+  --ink-raised: #ffffff; /* surfaces surélevées (barre de recherche) */
+  --ink-line: #dfd9ce; /* séparateurs sable subtils */
+  --brass: #946b2d; /* laiton patiné, accent & filets */
+  --brass-lit: #78531b; /* bronze profond, prix & titres accentués (contraste élevé) */
+  --chalk: #181411; /* encre charbon, texte principal */
+  --smoke: #5c544c; /* taupe foncé, texte secondaire & descriptions */
+  --rule: rgba(148, 107, 45, 0.35); /* filets de conduite */
 
   --display: var(--font-display), "Didot", Georgia, serif;
   --body: var(--font-body), ui-sans-serif, system-ui, sans-serif;
@@ -69,7 +70,7 @@
 
 .nox-baseline {
   font-size: 0.6875rem;
-  font-weight: 300;
+  font-weight: 400;
   letter-spacing: 0.3em;
   text-transform: uppercase;
   color: var(--brass);
@@ -112,7 +113,7 @@
   top: 0;
   z-index: 20;
   padding: 0.75rem 1rem;
-  background: color-mix(in srgb, var(--ink) 88%, transparent);
+  background: color-mix(in srgb, var(--ink) 92%, transparent);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--ink-line);
 }
@@ -134,7 +135,7 @@
 /* Le conteneur porte seul l'état de focus : pas de double contour sur l'input. */
 .nox-recherche:focus-within {
   border-color: var(--brass);
-  box-shadow: 0 0 0 3px rgba(184, 149, 91, 0.16);
+  box-shadow: 0 0 0 3px rgba(148, 107, 45, 0.16);
 }
 
 .nox-recherche__champ:focus-visible {
@@ -318,7 +319,7 @@
 
 .nox-mesure {
   font-size: 0.75rem;
-  font-weight: 300;
+  font-weight: 400;
   letter-spacing: 0.06em;
   color: var(--smoke);
   white-space: nowrap;
@@ -334,7 +335,7 @@
 
 .nox-prix {
   font-family: var(--display);
-  font-weight: 500;
+  font-weight: 600;
   font-size: 0.9375rem;
   color: var(--brass-lit);
   font-variant-numeric: tabular-nums;
@@ -344,7 +345,7 @@
 .nox-description {
   margin-top: 0.3125rem;
   font-size: 0.75rem;
-  font-weight: 300;
+  font-weight: 400;
   line-height: 1.5;
   color: var(--smoke);
 }
