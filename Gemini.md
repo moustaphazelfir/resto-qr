@@ -67,7 +67,10 @@ L'application repose sur un style **Modern SaaS Premium** avec des règles stric
 - **Hover/Active** : `transition-all duration-300 ease-out`. Élévation douce au survol (`hover:scale-[1.02]`, `hover:shadow-md`). Effet tactile d'enfoncement (`active:scale-[0.99]`).
 - **Animations d'entrée** : Utiliser un composant `ScrollReveal` avec délai en cascade (`Staggered`) pour l'apparition des plats sur la carte.
 
-> **Vitrine publique** (`/` et `/billetterie`) : Noir & Or, enseigne NOX, Bodoni Moda (titres, prix) + Jost. Styles dans `src/app/vitrine.css` (préfixe `.vt`). Données lues en base (`src/lib/vitrine.ts`), événement dans `src/lib/evenement.ts` (provisoire, avant la table billetterie). Lien « Espace gérant » → `/login`.
+> **Vitrine publique** (`/` et `/billetterie`) : fond **gris cassé** `#efeeeb` (lisibilité), encre noire, or foncé `#8a5f1e` pour les accents de texte, or vif réservé au décor ; Bodoni Moda (titres, prix) + Jost. Styles dans `src/app/vitrine.css` (préfixe `.vt`). Données lues en base (`src/lib/vitrine.ts`), événement dans `src/lib/evenement.ts`. Lien « Espace gérant » → `/login`.
+> **Aucun prix de consommation sur la vitrine** (décision du NOX : les prix peuvent changer pendant la soirée). Seuls les tarifs d'entrée de l'événement y figurent ; les listes de boissons du formulaire n'affichent jamais de prix.
+>
+> **Réservations (déc. 2026)** : pas de paiement en ligne. `/billetterie` = formulaire (places, bouteille par Table VIP issue de la carte, boisson souhaitée, coordonnées) → `POST /api/reservations` → RPC `creer_reservation` (migration 00008, prix recalculés en base) → email Gmail au NOX (Reply-To client) + récapitulatif au client (`src/lib/notifications.ts`), SMS Free Mobile facultatif. Les demandes sont listées dans l'admin `/reservations`. Variables : voir `.env.example`.
 >
 > **Mise à jour déc. 2026 — identités assumées** : les règles ci-dessus s'appliquent à la **console restaurateur**. La **carte publique** (`/m/[shortCode]`) a sa propre direction « étiquette de spiritueux » : Bodoni Moda + Jost, fond sable `#f4f1ea`, laiton `#946b2d`, liste à filets de prix (pas de grille 2 colonnes). Styles isolés dans `src/app/carte.css` (préfixe `.nox`), polices dans `src/lib/carte-fonts.ts`.
 

@@ -3,13 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, LayoutDashboard, LogOut, Menu, QrCode, Settings, X } from "lucide-react";
+import { BookOpen, LayoutDashboard, LogOut, Menu, QrCode, Settings, Ticket, X } from "lucide-react";
 import { LogoNox } from "@/components/vitrine/Logo";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 
 const navItems = [
   { name: "Tableau de bord", href: "/dashboard", icon: LayoutDashboard },
+  { name: "Réservations", href: "/reservations", icon: Ticket },
   { name: "Cartes", href: "/menus", icon: BookOpen },
   { name: "QR codes", href: "/qrcodes", icon: QrCode },
   { name: "Paramètres", href: "/settings", icon: Settings },

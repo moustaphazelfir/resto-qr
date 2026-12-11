@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { supabase } from "@/lib/supabase";
+import { CARTE_SELECT, type RawCategory } from "@/lib/carte";
 
 /**
  * Données de la page d'accueil publique (vitrine du NOX).
@@ -26,8 +27,11 @@ export interface Vitrine {
   signature: string;
   adresse: string;
   telephone: string;
+  /** Établissement de la carte publiée (null si la base est muette). */
+  restaurantId: string | null;
   /** Carte publiée accessible par un QR code actif, ou null. */
   carte: {
+    menuId: string;
     url: string;
     titre: string;
     categories: CategorieVitrine[];
@@ -43,7 +47,7 @@ interface RawCat {
 }
 
 export const chargerVitrine = cache(async (): Promise<Vitrine> => {
-  const vitrine: Vitrine = { ...SECOURS, carte: null };
+  const vitrine: Vitrine = { ...SECOURS, restaurantId: null, carte: null };
 
   try {
     // RLS : le public ne voit que les QR actifs pointant vers une carte en ligne.
@@ -66,6 +70,7 @@ export const chargerVitrine = cache(async (): Promise<Vitrine> => {
     ]);
 
     const resto = restoRes.data;
+    if (resto) vitrine.restaurantId = qr.restaurant_id as string;
     const tagline = (resto?.theme_config as { tagline?: unknown } | null)?.tagline;
     vitrine.nom = resto?.name?.trim() || SECOURS.nom;
     vitrine.adresse = resto?.address?.trim() || SECOURS.adresse;
@@ -79,6 +84,7 @@ export const chargerVitrine = cache(async (): Promise<Vitrine> => {
 
     if (menuRes.data && categories.length > 0) {
       vitrine.carte = {
+        menuId: qr.menu_id as string,
         url: `/m/${qr.short_code}`,
         titre: menuRes.data.title as string,
         categories,
@@ -92,12 +98,34 @@ export const chargerVitrine = cache(async (): Promise<Vitrine> => {
   return vitrine;
 });
 
+/** Carte complète (catégories, articles, contenances) de la carte publiée. */
+export const chargerCarteBrute = cache(async (menuId: string): Promise<RawCategory[]> => {
+  try {
+    const { data } = await supabase.from("categories").select(CARTE_SELECT).eq("menu_id", menuId);
+    return (data ?? []) as RawCategory[];
+  } catch {
+    return [];
+  }
+});
+
 /** Chiffres nationaux d'un numéro français : « +33 6 79… », « 33679… », « 06 79… » → « 0679… ». */
 function chiffresNationaux(numero: string): string | null {
   const d = numero.replace(/\D/g, "");
   if (d.length === 10 && d.startsWith("0")) return d;
   if (d.length === 11 && d.startsWith("33")) return `0${d.slice(2)}`;
   if (d.length === 13 && d.startsWith("0033")) return `0${d.slice(4)}`;
+  return null;
+}
+
+/** Numéro saisi par un client → « +33612345678 » (France) ou « +44… » (international), sinon null. */
+export function normaliserTelephone(numero: string): string | null {
+  const n = chiffresNationaux(numero);
+  if (n && /^0[1-9]/.test(n)) return `+33${n.slice(1)}`;
+  const brut = numero.trim();
+  const d = brut.replace(/\D/g, "");
+  if ((brut.startsWith("+") || brut.startsWith("00")) && d.length >= 9 && d.length <= 15) {
+    return `+${brut.startsWith("00") ? d.slice(2) : d}`;
+  }
   return null;
 }
 

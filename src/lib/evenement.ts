@@ -1,14 +1,43 @@
 /**
  * Événement mis en avant sur la vitrine — contenu repris de l'affiche officielle.
- * Provisoire : sera remplacé par la table des événements de la billetterie.
+ *
+ * Les prix et quantités maximales des options réservables sont AUSSI vérifiés
+ * côté base (fonction creer_reservation, migration 00008) : les modifier ici
+ * impose de les modifier là-bas.
  */
+export type CodeOption = "early" | "normal" | "vip";
+
 export interface Tarif {
   nom: string;
   detail?: string;
   prix: number;
-  /** Vendu en ligne (sinon : information seulement, ex. tarif sur place). */
-  enLigne: boolean;
+  /** Réservable en ligne : code de l'option ; sinon information seulement (ex. sur place). */
+  code?: CodeOption;
+  /** Quantité maximale par demande. */
+  max?: number;
+  /** « place » ou « table » : sert aux libellés du formulaire. */
+  unite?: "place" | "table";
 }
+
+export interface OptionReservable extends Tarif {
+  code: CodeOption;
+  max: number;
+  unite: "place" | "table";
+}
+
+const TARIFS: readonly Tarif[] = [
+  { code: "early", nom: "Prévente Early Bird", detail: "Les 50 premières places", prix: 25, max: 10, unite: "place" },
+  { code: "normal", nom: "Tarif normal", prix: 35, max: 10, unite: "place" },
+  {
+    code: "vip",
+    nom: "Table VIP",
+    detail: "4 personnes + 1 bouteille au choix (hors Ruinart et Chivas 18 ans)",
+    prix: 180,
+    max: 3,
+    unite: "table",
+  },
+  { nom: "Sur place", prix: 40 },
+];
 
 export const REVEILLON = {
   titre: "Réveillon 2027",
@@ -22,19 +51,18 @@ export const REVEILLON = {
     { heure: "23h00 – à l'aube", titre: "Mix : DJ Frech" },
     { heure: "Minuit", titre: "Le décompte de la nouvelle année" },
   ],
-  tarifs: [
-    { nom: "Prévente Early Bird", detail: "Les 50 premières places", prix: 25, enLigne: true },
-    { nom: "Tarif normal", prix: 35, enLigne: true },
-    { nom: "Table VIP", detail: "4 personnes + 1 bouteille au choix (hors Ruinart et Chivas 18 ans)", prix: 180, enLigne: true },
-    { nom: "Sur place", prix: 40, enLigne: false },
-  ] satisfies readonly Tarif[],
+  tarifs: TARIFS,
   inclus: "1 consommation et l'apéro dînatoire inclus",
+  /** Bouteilles exclues de la Table VIP. */
+  exclusionsVip: [/ruinart/i, /chivas.*18/i],
   /** Minuit, heure de Paris : cible du compte à rebours. */
   minuit: "2027-01-01T00:00:00+01:00",
   /** Au-delà, l'événement disparaît de la vitrine. */
   retraitVitrine: "2027-01-01T08:00:00+01:00",
   lien: "/billetterie",
 } as const;
+
+export const OPTIONS_RESERVABLES = TARIFS.filter((t): t is OptionReservable => t.code !== undefined);
 
 export function reveillonVisible(maintenant = Date.now()): boolean {
   return maintenant < Date.parse(REVEILLON.retraitVitrine);

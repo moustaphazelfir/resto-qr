@@ -1,0 +1,106 @@
+import { supabase } from "@/lib/supabase";
+import { bouteillesVip, toutesBoissons } from "@/lib/boissons";
+import { OPTIONS_RESERVABLES, REVEILLON, reveillonVisible, type CodeOption } from "@/lib/evenement";
+import { notifierReservation } from "@/lib/notifications";
+import { chargerCarteBrute, chargerVitrine, normaliserTelephone } from "@/lib/vitrine";
+
+/**
+ * POST /api/reservations — demande de réservation publique (sans paiement).
+ * Tout est revalidé ici puis par la base (creer_reservation) : le navigateur
+ * n'est jamais cru sur parole (quantités, prix, bouteilles, établissement).
+ */
+
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
+
+function erreur(message: string, status = 400) {
+  return Response.json({ erreur: message }, { status });
+}
+
+const texte = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+export async function POST(request: Request) {
+  if (!reveillonVisible()) return erreur("Les réservations pour cet événement sont closes.", 410);
+
+  let corps: Record<string, unknown>;
+  try {
+    corps = await request.json();
+  } catch {
+    return erreur("Requête invalide.");
+  }
+
+  // Pot de miel : champ invisible pour un humain, rempli par les robots.
+  if (texte(corps.site, 200)) return Response.json({ reference: "NOX-00000", total: 0 });
+
+  const nom = texte(corps.nom, 80);
+  const email = texte(corps.email, 120).toLowerCase();
+  const telephone = normaliserTelephone(texte(corps.telephone, 30));
+  const message = texte(corps.message, 600) || null;
+  const boisson = texte(corps.boisson, 120) || null;
+
+  if (nom.length < 2) return erreur("Indiquez votre nom et prénom.");
+  if (!telephone) return erreur("Indiquez un numéro de téléphone valide.");
+  if (!EMAIL.test(email)) return erreur("Indiquez une adresse email valide.");
+
+  // Quantités : entiers bornés par la configuration de l'événement.
+  const brutes = (corps.quantites ?? {}) as Record<string, unknown>;
+  const quantites = {} as Record<CodeOption, number>;
+  for (const o of OPTIONS_RESERVABLES) {
+    const q = Number(brutes[o.code] ?? 0);
+    if (!Number.isInteger(q) || q < 0 || q > o.max) return erreur("Quantité invalide.");
+    quantites[o.code] = q;
+  }
+  if (Object.values(quantites).every((q) => q === 0)) return erreur("Choisissez au moins une place ou une table.");
+
+  // Bouteilles et boisson : uniquement des choix présents sur la carte publiée.
+  const vitrine = await chargerVitrine();
+  if (!vitrine.restaurantId || !vitrine.carte) return erreur("Les réservations sont momentanément indisponibles.", 503);
+  const carte = await chargerCarteBrute(vitrine.carte.menuId);
+  const bouteillesPermises = new Set(bouteillesVip(carte, REVEILLON.exclusionsVip).flatMap((g) => g.choix));
+  const boissonsPermises = new Set(toutesBoissons(carte).flatMap((g) => g.choix));
+
+  const bouteilles = Array.isArray(corps.bouteilles) ? corps.bouteilles.map((b) => texte(b, 120)) : [];
+  if (bouteilles.length !== quantites.vip) return erreur("Choisissez une bouteille pour chaque Table VIP.");
+  if (bouteilles.some((b) => !bouteillesPermises.has(b))) return erreur("Une bouteille choisie n'est pas disponible.");
+  if (boisson && !boissonsPermises.has(boisson)) return erreur("La boisson choisie n'est pas disponible.");
+
+  const { data, error } = await supabase
+    .rpc("creer_reservation", {
+      p_restaurant_id: vitrine.restaurantId,
+      p_nom: nom,
+      p_telephone: telephone,
+      p_email: email,
+      p_quantites: quantites,
+      p_bouteilles: bouteilles,
+      p_boisson: boisson,
+      p_message: message,
+    })
+    .single<{ ref: string; montant: number }>();
+
+  if (error || !data) {
+    console.error("[réservation] enregistrement refusé", error);
+    if (error?.code === "54000") return erreur("Trop de demandes depuis ce numéro. Réessayez dans quelques minutes.", 429);
+    if (error?.code === "22023") return erreur(error.message);
+    return erreur("Votre demande n'a pas pu être enregistrée. Réessayez ou appelez-nous.", 500);
+  }
+
+  const envois = await notifierReservation({
+    reference: data.ref,
+    total: Number(data.montant),
+    nom,
+    telephone,
+    email,
+    lignes: OPTIONS_RESERVABLES.filter((o) => quantites[o.code] > 0).map((o) => ({
+      nom: o.code === "vip" ? "Table VIP (4 personnes)" : o.nom,
+      quantite: quantites[o.code],
+      prix: o.prix,
+      unite: o.unite,
+    })),
+    bouteilles,
+    boisson,
+    message,
+    etablissement: { nom: vitrine.nom, telephone: vitrine.telephone },
+    evenement: `${REVEILLON.titre}, ${REVEILLON.theme}`,
+  });
+
+  return Response.json({ reference: data.ref, total: Number(data.montant), emailClient: envois.emailClient });
+}
