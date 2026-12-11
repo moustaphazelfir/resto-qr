@@ -1,130 +1,154 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Save, Building2, User } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/field";
+import { useFeedback } from "@/components/ui/feedback";
+import { PageHeader, PageSkeleton } from "@/components/ui/page";
+import { PasswordForm } from "@/components/admin/PasswordForm";
+
+interface FormState {
+  name: string;
+  address: string;
+  phone: string;
+  tagline: string;
+  displayName: string;
+}
+
+function Section({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-6 border-t border-line py-8 first:border-t-0 first:pt-0 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-12">
+      <div>
+        <h2 className="text-base font-bold text-slate-950">{title}</h2>
+        <p className="mt-1 text-sm font-medium text-slate-500">{description}</p>
+      </div>
+      <div className="space-y-5 rounded-[1.5rem] border border-line bg-white p-6 shadow-soft">{children}</div>
+    </section>
+  );
+}
 
 export default function SettingsPage() {
   const { restaurantId, profile, refreshProfile } = useAuth();
-  const [restaurantName, setRestaurantName] = useState("");
-  const [address, setAddress] = useState("");
-  const [phone, setPhone] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const { toast } = useFeedback();
+  const [initial, setInitial] = useState<FormState | null>(null);
+  const [form, setForm] = useState<FormState | null>(null);
+  const [themeConfig, setThemeConfig] = useState<Record<string, unknown>>({});
+  const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    const fetchSettings = async () => {
-      if (!restaurantId || !profile) {
-        setIsLoading(false);
-        return;
-      }
-      if (!hasLoadedOnce) setIsLoading(true);
-
-      const { data: resto } = await supabase.from("restaurants").select("*").eq("id", restaurantId).single();
-      if (resto) {
-        setRestaurantName(resto.name || "");
-        setAddress(resto.address || "");
-        setPhone(resto.phone || "");
-      }
-      setDisplayName(profile.display_name || "");
-      setIsLoading(false);
-      setHasLoadedOnce(true);
+  const load = useCallback(async () => {
+    if (!restaurantId || !profile) return;
+    const { data } = await supabase
+      .from("restaurants")
+      .select("name, address, phone, theme_config")
+      .eq("id", restaurantId)
+      .maybeSingle();
+    const theme = (data?.theme_config ?? {}) as Record<string, unknown>;
+    const state: FormState = {
+      name: data?.name ?? "",
+      address: data?.address ?? "",
+      phone: data?.phone ?? "",
+      tagline: typeof theme.tagline === "string" ? theme.tagline : "",
+      displayName: profile.display_name ?? "",
     };
-    fetchSettings();
+    setThemeConfig(theme);
+    setInitial(state);
+    setForm(state);
   }, [restaurantId, profile]);
 
-  const handleSave = async () => {
-    setIsSaving(true);
-    setSaved(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- chargement initial des données
+    load();
+  }, [load]);
 
-    await supabase.from("restaurants").update({
-      name: restaurantName, address, phone
-    }).eq("id", restaurantId);
+  if (!form || !initial) return <PageSkeleton label="Chargement des paramètres" />;
 
-    if (profile) {
-      await supabase.from("profiles").update({
-        display_name: displayName
-      }).eq("id", profile.id);
-      await refreshProfile();
+  const dirty = (Object.keys(form) as (keyof FormState)[]).some((k) => form[k] !== initial[k]);
+  const set = (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm({ ...form, [key]: e.target.value });
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!restaurantId || !profile || !form.name.trim()) return;
+    setSaving(true);
+
+    const tagline = form.tagline.trim();
+    const nextTheme = { ...themeConfig };
+    if (tagline) nextTheme.tagline = tagline;
+    else delete nextTheme.tagline;
+
+    const [restoRes, profileRes] = await Promise.all([
+      supabase
+        .from("restaurants")
+        .update({
+          name: form.name.trim(),
+          address: form.address.trim() || null,
+          phone: form.phone.trim() || null,
+          theme_config: nextTheme,
+        })
+        .eq("id", restaurantId),
+      form.displayName !== initial.displayName
+        ? supabase.from("profiles").update({ display_name: form.displayName.trim() || "Administrateur" }).eq("id", profile.id)
+        : Promise.resolve({ error: null }),
+    ]);
+    setSaving(false);
+
+    if (restoRes.error || profileRes.error) {
+      toast("Les modifications n'ont pas toutes été enregistrées. Réessayez.", "error");
+      return;
     }
-
-    setIsSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+    setThemeConfig(nextTheme);
+    setInitial(form);
+    if (form.displayName !== initial.displayName) refreshProfile();
+    toast("Modifications enregistrées.");
   };
 
-  if (isLoading) return (
-    <div className="flex flex-col items-center justify-center py-20">
-      <div className="h-8 w-8 rounded-full border-4 border-slate-200 border-t-[#1062FE] animate-spin mb-4"></div>
-      <div className="text-slate-500 font-medium">Chargement des paramètres...</div>
-    </div>
-  );
-
   return (
-    <div className="max-w-2xl space-y-8 animate-in fade-in duration-500 pb-20">
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-900">Paramètres</h1>
-        <p className="text-sm text-slate-500 font-medium">Modifiez les informations de votre établissement et de votre profil.</p>
-      </div>
+    <div className="max-w-5xl">
+      <PageHeader title="Paramètres" description="Ces informations apparaissent en tête de vos cartes publiques." />
 
-      {/* Restaurant Info */}
-      <Card>
-        <CardContent className="p-6 space-y-5">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="h-10 w-10 rounded-full bg-blue-50 flex items-center justify-center">
-              <Building2 className="w-5 h-5 text-[#1062FE]" />
-            </div>
-            <h2 className="text-lg font-bold text-slate-900">Établissement</h2>
+      <form id="settings-form" onSubmit={handleSave}>
+        <Section title="Établissement" description="Affiché en haut de chaque carte consultée par vos clients.">
+          <Field label="Nom" htmlFor="s-name" error={!form.name.trim() ? "Le nom est obligatoire." : null}>
+            <Input id="s-name" value={form.name} onChange={set("name")} maxLength={60} required />
+          </Field>
+          <Field label="Signature" htmlFor="s-tagline" optional hint="Une courte ligne sous le nom, par exemple « Bar lounge, tapas et brunch ».">
+            <Input id="s-tagline" value={form.tagline} onChange={set("tagline")} maxLength={60} placeholder="Bar lounge, tapas et brunch" />
+          </Field>
+          <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_200px]">
+            <Field label="Adresse" htmlFor="s-address" optional>
+              <Input id="s-address" value={form.address} onChange={set("address")} maxLength={120} placeholder="24 rue des Essards, 71000 Mâcon" autoComplete="street-address" />
+            </Field>
+            <Field label="Téléphone" htmlFor="s-phone" optional>
+              <Input id="s-phone" type="tel" value={form.phone} onChange={set("phone")} maxLength={20} placeholder="03 85 00 00 00" autoComplete="tel" />
+            </Field>
           </div>
+        </Section>
 
-          <div className="space-y-2">
-            <label className="text-sm font-semibold text-slate-700">Nom de l'établissement</label>
-            <input type="text" value={restaurantName} onChange={e => setRestaurantName(e.target.value)}
-              className="w-full h-11 px-3 rounded-lg border border-slate-200 focus:outline-none focus:border-[#1062FE] focus:ring-1 focus:ring-[#1062FE]" />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-semibold text-slate-700">Adresse</label>
-            <input type="text" value={address} onChange={e => setAddress(e.target.value)} placeholder="12 Rue de la Paix, 75002 Paris"
-              className="w-full h-11 px-3 rounded-lg border border-slate-200 focus:outline-none focus:border-[#1062FE] focus:ring-1 focus:ring-[#1062FE]" />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-semibold text-slate-700">Téléphone</label>
-            <input type="text" value={phone} onChange={e => setPhone(e.target.value)} placeholder="01 23 45 67 89"
-              className="w-full h-11 px-3 rounded-lg border border-slate-200 focus:outline-none focus:border-[#1062FE] focus:ring-1 focus:ring-[#1062FE]" />
-          </div>
-        </CardContent>
-      </Card>
+        <Section title="Mon profil" description="Visible uniquement dans cet espace d'administration.">
+          <Field label="Nom affiché" htmlFor="s-display">
+            <Input id="s-display" value={form.displayName} onChange={set("displayName")} maxLength={40} autoComplete="name" />
+          </Field>
+        </Section>
+      </form>
 
-      {/* Profile */}
-      <Card>
-        <CardContent className="p-6 space-y-5">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="h-10 w-10 rounded-full bg-blue-50 flex items-center justify-center">
-              <User className="w-5 h-5 text-[#1062FE]" />
-            </div>
-            <h2 className="text-lg font-bold text-slate-900">Mon Profil</h2>
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-semibold text-slate-700">Nom affiché</label>
-            <input type="text" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Jean Dupont"
-              className="w-full h-11 px-3 rounded-lg border border-slate-200 focus:outline-none focus:border-[#1062FE] focus:ring-1 focus:ring-[#1062FE]" />
-            <p className="text-xs text-slate-400">Ce nom sera affiché dans la barre latérale.</p>
-          </div>
-        </CardContent>
-      </Card>
+      <Section title="Mot de passe" description="Celui que vous utilisez pour vous connecter à cet espace.">
+        <PasswordForm />
+      </Section>
 
-      <div className="flex items-center gap-4">
-        <Button variant="primary" onClick={handleSave} disabled={isSaving}>
-          <Save className="w-4 h-4 mr-2" />
-          {isSaving ? "Sauvegarde..." : "Enregistrer les modifications"}
-        </Button>
-        {saved && <span className="text-sm font-semibold text-green-600 animate-in fade-in">✓ Sauvegardé !</span>}
+      <div className="sticky bottom-4 z-10 mt-2 flex justify-end lg:bottom-6">
+        <div className="flex items-center gap-3 rounded-2xl border border-line bg-white/90 p-2 pl-4 shadow-lift backdrop-blur">
+          <span className="text-sm font-medium text-slate-500">
+            {dirty ? "Modifications non enregistrées" : "Tout est enregistré"}
+          </span>
+          <Button type="button" variant="ghost" disabled={!dirty || saving} onClick={() => setForm(initial)}>
+            Annuler
+          </Button>
+          <Button type="submit" form="settings-form" loading={saving} disabled={!dirty || !form.name.trim()}>
+            Enregistrer
+          </Button>
+        </div>
       </div>
     </div>
   );

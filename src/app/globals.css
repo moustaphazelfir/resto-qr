@@ -1,13 +1,62 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   Design tokens — Console restaurateur, thème « Noir & Or » du NOX
+   (même identité que la vitrine et l'affiche : noir, or travaillé, ivoire).
+   Les noms historiques (glacier, mist…) sont conservés : seules les valeurs
+   changent, toute la console suit sans toucher aux écrans.
+   ========================================================================== */
 @theme inline {
-  --color-primary: #1062FE;
-  --color-primary-hover: #0d51d4;
-  --color-admin-bg: #E0EFFF;
+  --color-primary: #8f6320; /* or bronze : 5,2:1 sur blanc (AA) */
+  --color-primary-hover: #74501a;
+  --color-primary-soft: #faf3e4;
+  --color-glacier: #f3e9d4; /* champagne : pastilles, panneaux doux */
+  --color-glacier-deep: #e7d6b2;
+  --color-mist: #f7f4ee; /* fond ivoire de la console */
+  --color-line: #ebe4d8;
+  --color-noir: #0c0a08;
+  --color-or: #d6a956;
+  --color-or-clair: #f0d491;
+
+  --color-background: #f7f4ee;
+  --color-foreground: #1c1814;
+
+  /* Gris « slate » (bleutés) remplacés par la gamme « stone » (chaude) :
+     toute la console s'accorde à l'ivoire sans modifier un seul écran. */
+  --color-slate-50: oklch(98.5% 0.001 106.423);
+  --color-slate-100: oklch(97% 0.001 106.424);
+  --color-slate-200: oklch(92.3% 0.003 48.717);
+  --color-slate-300: oklch(86.9% 0.005 56.366);
+  --color-slate-400: oklch(70.9% 0.01 56.259);
+  --color-slate-500: oklch(55.3% 0.013 58.071);
+  --color-slate-600: oklch(44.4% 0.011 73.639);
+  --color-slate-700: oklch(37.4% 0.01 67.558);
+  --color-slate-800: oklch(26.8% 0.007 34.298);
+  --color-slate-900: oklch(21.6% 0.006 56.043);
+  --color-slate-950: oklch(14.7% 0.004 49.25);
+
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  
-  --color-background: #f8fafc; /* slate-50 */
-  --color-foreground: #1e293b; /* slate-800 */
+
+  --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 1px rgb(15 23 42 / 0.03);
+  --shadow-lift: 0 12px 32px -12px rgb(143 99 32 / 0.2), 0 2px 6px rgb(28 24 20 / 0.05);
+  --shadow-pop: 0 24px 60px -20px rgb(15 23 42 / 0.35);
+
+  --animate-fade-in: fade-in 180ms ease-out both;
+  --animate-pop-in: pop-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+  --animate-toast-in: toast-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
 }
 
 body {
@@ -15,16 +64,69 @@ body {
   color: var(--color-foreground);
 }
 
+/* Focus clavier visible partout dans la console, discret à la souris. */
+:where(a, button, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Enseigne NOX : capitales géométriques (Jost), le O en anneau d'or avec son
+   point lumineux. Couleur des lettres = currentColor (clair ou foncé). */
+.logo-nox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.07em;
+  font-family: var(--font-body, var(--font-sans, sans-serif));
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.logo-nox__o {
+  position: relative;
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin: 0 0.04em;
+  border-radius: 50%;
+  border: 0.075em solid #d6a956;
+  box-shadow: 0 0 0.35em rgb(214 169 86 / 0.35), inset 0 0 0.25em rgb(214 169 86 / 0.25);
+}
+
+.logo-nox__o::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 0.13em;
+  height: 0.13em;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #f0d491;
+  box-shadow: 0 0 0.2em 0.04em rgb(240 212 145 / 0.85);
+}
+
 @layer utilities {
   .clip-premium {
     @apply overflow-hidden rounded-[1.5rem];
   }
-  
   .hide-scrollbar::-webkit-scrollbar {
     display: none;
   }
   .hide-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

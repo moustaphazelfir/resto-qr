@@ -1,248 +1,268 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Plus, BookOpen, MoreVertical, Trash2, Copy, Eye, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { BookOpen, ChevronRight, Copy, Globe, GlobeLock, Plus, QrCode, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
-import Link from "next/link";
+import { dateFr } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, Input } from "@/components/ui/field";
+import { useFeedback } from "@/components/ui/feedback";
+import { EmptyState, PageHeader, PageSkeleton, StatusBadge } from "@/components/ui/page";
+
+interface MenuRow {
+  id: string;
+  title: string;
+  status: "draft" | "published" | "archived";
+  created_at: string;
+  updated_at: string;
+  categories: { id: string; items: { count: number }[] }[];
+  qr_codes: { count: number }[];
+}
+
+const pluriel = (n: number, un: string, plusieurs: string) => `${n} ${n > 1 ? plusieurs : un}`;
 
 export default function MenusListPage() {
   const { restaurantId } = useAuth();
-  const [menus, setMenus] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
+  const { toast, confirm } = useFeedback();
+
+  const [menus, setMenus] = useState<MenuRow[] | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
+  const [creating, setCreating] = useState(false);
 
-  const fetchMenus = async () => {
-    if (!restaurantId) {
-      setIsLoading(false);
-      return;
-    }
-    if (!hasLoadedOnce) setIsLoading(true);
-
-    const { data } = await supabase
+  const fetchMenus = useCallback(async () => {
+    if (!restaurantId) return;
+    const { data, error } = await supabase
       .from("menus")
-      .select("*, categories(count)")
+      .select("id, title, status, created_at, updated_at, categories(id, items(count)), qr_codes(count)")
       .eq("restaurant_id", restaurantId)
       .order("created_at", { ascending: false });
-
-    if (data) setMenus(data);
-    setIsLoading(false);
-    setHasLoadedOnce(true);
-  };
+    if (error) {
+      toast("Impossible de charger les cartes. Vérifiez votre connexion.", "error");
+      setMenus([]);
+      return;
+    }
+    setMenus((data ?? []) as MenuRow[]);
+  }, [restaurantId, toast]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- chargement initial des données
     fetchMenus();
-  }, [restaurantId]);
+  }, [fetchMenus]);
 
-  const handleCreateMenu = async () => {
-    if (!newTitle.trim()) return;
-    if (!restaurantId) {
-      alert("Votre compte n'est pas lié à un établissement. Veuillez rafraîchir la page.");
-      return;
-    }
-    const { error } = await supabase.from("menus").insert([{
-      restaurant_id: restaurantId,
-      title: newTitle,
-      status: "draft"
-    }]);
-
-    if (error) {
-      console.error(error);
-      alert("Erreur lors de la création de la carte: " + error.message);
-      return;
-    }
-
-    setNewTitle("");
-    setIsCreating(false);
-    fetchMenus();
-  };
-
-  const handleDuplicate = async (menu: any) => {
-    if (!restaurantId) return;
-    // 1. Dupliquer le menu
-    const { data: newMenu } = await supabase
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newTitle.trim();
+    if (!title || !restaurantId) return;
+    setCreating(true);
+    const { data, error } = await supabase
       .from("menus")
-      .insert([{ restaurant_id: restaurantId, title: `${menu.title} (Copie)`, status: "draft" }])
-      .select()
+      .insert({ restaurant_id: restaurantId, title, status: "draft" })
+      .select("id")
       .single();
-
-    if (newMenu) {
-      // 2. Dupliquer les catégories
-      const { data: cats } = await supabase
-        .from("categories")
-        .select("*, items(*, item_variants(*))")
-        .eq("menu_id", menu.id);
-
-      if (cats) {
-        for (const cat of cats) {
-          const { data: newCat } = await supabase
-            .from("categories")
-            .insert([{ menu_id: newMenu.id, name: cat.name, sort_order: cat.sort_order }])
-            .select()
-            .single();
-          
-          if (newCat && cat.items) {
-            for (const item of cat.items) {
-              const { data: newItem } = await supabase
-                .from("items")
-                .insert([{ category_id: newCat.id, name: item.name, description: item.description, sort_order: item.sort_order }])
-                .select()
-                .single();
-
-              if (newItem && item.item_variants) {
-                const variants = item.item_variants.map((v: any) => ({
-                  item_id: newItem.id,
-                  label: v.label,
-                  price: v.price,
-                  sort_order: v.sort_order,
-                }));
-                await supabase.from("item_variants").insert(variants);
-              }
-            }
-          }
-        }
-      }
-      fetchMenus();
+    setCreating(false);
+    if (error || !data) {
+      toast("La carte n'a pas été créée. Réessayez.", "error");
+      return;
     }
+    setCreateOpen(false);
+    setNewTitle("");
+    toast(`« ${title} » créée en brouillon.`);
+    fetchMenus();
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm("Supprimer cette carte et tout son contenu ? Cette action est irréversible.")) return;
-    const previousMenus = [...menus];
-    // Mise à jour optimiste
-    setMenus(prev => prev.filter(m => m.id !== id));
-    
-    const { error } = await supabase.from("menus").delete().eq("id", id);
+  const handleDuplicate = async (menu: MenuRow) => {
+    setBusyId(menu.id);
+    const { error } = await supabase.rpc("duplicate_menu", { p_menu_id: menu.id });
+    setBusyId(null);
     if (error) {
-      setMenus(previousMenus);
-      alert("Erreur lors de la suppression de la carte: " + error.message);
+      toast("La duplication a échoué. Aucune copie n'a été créée.", "error");
+      return;
     }
+    toast(`« ${menu.title} » dupliquée en brouillon.`);
+    fetchMenus();
   };
 
-  const handleToggleStatus = async (menu: any) => {
-    const newStatus = menu.status === "published" ? "draft" : "published";
-    const previousMenus = [...menus];
-    // Mise à jour optimiste
-    setMenus(prev => prev.map(m => m.id === menu.id ? { ...m, status: newStatus } : m));
-
-    const { error } = await supabase.from("menus").update({ status: newStatus }).eq("id", menu.id);
+  const handleToggleStatus = async (menu: MenuRow) => {
+    const next = menu.status === "published" ? "draft" : "published";
+    if (next === "draft" && menu.qr_codes[0]?.count) {
+      const ok = await confirm({
+        title: "Mettre cette carte hors ligne ?",
+        description: `${pluriel(menu.qr_codes[0].count, "QR code imprimé mène", "QR codes imprimés mènent")} à cette carte. Vos clients verront une page « carte indisponible » jusqu'à sa remise en ligne.`,
+        confirmLabel: "Mettre hors ligne",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    const previous = menus;
+    setMenus((all) => all?.map((m) => (m.id === menu.id ? { ...m, status: next } : m)) ?? null);
+    const { error } = await supabase.from("menus").update({ status: next }).eq("id", menu.id);
     if (error) {
-      setMenus(previousMenus);
-      alert("Erreur lors du changement de statut: " + error.message);
+      setMenus(previous);
+      toast("Le statut n'a pas pu être modifié.", "error");
+      return;
     }
+    toast(next === "published" ? `« ${menu.title} » est en ligne.` : `« ${menu.title} » est hors ligne.`);
   };
 
-  const statusBadge = (status: string) => {
-    if (status === "published") return <span className="px-2.5 py-1 text-xs font-bold rounded-full bg-green-100 text-green-700">Publiée</span>;
-    if (status === "archived") return <span className="px-2.5 py-1 text-xs font-bold rounded-full bg-slate-100 text-slate-500">Archivée</span>;
-    return <span className="px-2.5 py-1 text-xs font-bold rounded-full bg-amber-100 text-amber-700">Brouillon</span>;
+  const handleDelete = async (menu: MenuRow) => {
+    const qr = menu.qr_codes[0]?.count ?? 0;
+    const ok = await confirm({
+      title: `Supprimer « ${menu.title} » ?`,
+      description:
+        "Catégories, articles et prix seront définitivement effacés." +
+        (qr ? ` ${pluriel(qr, "QR code lié sera supprimé", "QR codes liés seront supprimés")} : ${qr > 1 ? "ils ne fonctionneront" : "il ne fonctionnera"} plus.` : ""),
+      confirmLabel: "Supprimer la carte",
+      danger: true,
+    });
+    if (!ok) return;
+    const previous = menus;
+    setMenus((all) => all?.filter((m) => m.id !== menu.id) ?? null);
+    const { error } = await supabase.from("menus").delete().eq("id", menu.id);
+    if (error) {
+      setMenus(previous);
+      toast("La suppression a échoué.", "error");
+      return;
+    }
+    toast(`« ${menu.title} » supprimée.`);
   };
 
-  if (isLoading) return (
-    <div className="flex flex-col items-center justify-center py-20">
-      <div className="h-8 w-8 rounded-full border-4 border-slate-200 border-t-[#1062FE] animate-spin mb-4"></div>
-      <div className="text-slate-500 font-medium">Chargement de vos cartes...</div>
-    </div>
-  );
+  if (menus === null) return <PageSkeleton label="Chargement des cartes" />;
 
   return (
-    <div className="max-w-5xl space-y-8 animate-in fade-in duration-500 pb-20">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">Mes Cartes</h1>
-          <p className="text-sm text-slate-500 font-medium">Créez et gérez vos cartes de menu. Chaque carte peut être associée à un QR Code.</p>
-        </div>
-        <Button variant="primary" onClick={() => setIsCreating(true)}>
-          <Plus className="w-4 h-4 mr-2" />
-          Nouvelle Carte
-        </Button>
-      </div>
+    <>
+      <PageHeader
+        title="Cartes"
+        description="Chaque carte peut être reliée à un ou plusieurs QR codes. Seules les cartes en ligne sont visibles par vos clients."
+        actions={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus /> Nouvelle carte
+          </Button>
+        }
+      />
 
-      {isCreating && (
-        <Card className="border-[#1062FE]/30 shadow-md shadow-blue-500/5">
-          <CardContent className="p-5 flex flex-col sm:flex-row gap-3">
-            <input
-              type="text"
-              placeholder="Nom de la carte (ex: Carte du Soir, Happy Hour...)"
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleCreateMenu()}
-              autoFocus
-              className="flex-1 h-11 px-4 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#1062FE]/20 focus:border-[#1062FE] transition-all"
-            />
-            <div className="flex gap-2">
-              <Button variant="primary" onClick={handleCreateMenu}>Créer</Button>
-              <Button variant="ghost" onClick={() => setIsCreating(false)}>Annuler</Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {menus.length === 0 && !isCreating ? (
-        <Card className="border-dashed border-2 border-slate-200 shadow-none">
-          <CardContent className="flex flex-col items-center justify-center p-16 text-center">
-            <div className="h-16 w-16 rounded-full bg-blue-50 flex items-center justify-center mb-4">
-              <BookOpen className="h-8 w-8 text-[#1062FE]" />
-            </div>
-            <h3 className="text-lg font-bold text-slate-900 mb-1">Aucune carte</h3>
-            <p className="text-slate-500 font-medium mb-6 max-w-sm">
-              Commencez par créer votre première carte de menu.
-            </p>
-            <Button variant="primary" onClick={() => setIsCreating(true)}>Créer ma première carte</Button>
-          </CardContent>
-        </Card>
+      {menus.length === 0 ? (
+        <EmptyState
+          icon={BookOpen}
+          title="Aucune carte pour l'instant"
+          description="Créez votre première carte : boissons, carte du soir, brunch…"
+          action={
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus /> Créer une carte
+            </Button>
+          }
+        />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {menus.map((menu) => (
-            <Link key={menu.id} href={`/menus/${menu.id}`} className="block group">
-              <Card className="h-full overflow-hidden border-slate-200 hover:border-[#1062FE]/30 transition-all hover:shadow-lg hover:shadow-blue-500/5">
-                <CardContent className="p-6">
-                  <div className="flex justify-between items-start mb-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-3 mb-2">
-                        <h3 className="text-lg font-bold text-slate-900 truncate group-hover:text-[#1062FE] transition-colors">{menu.title}</h3>
-                        {statusBadge(menu.status)}
+        <ul className="overflow-hidden rounded-[1.5rem] border border-line bg-white shadow-soft">
+          {menus.map((menu) => {
+            const nbCats = menu.categories.length;
+            const nbItems = menu.categories.reduce((s, c) => s + (c.items[0]?.count ?? 0), 0);
+            const nbQr = menu.qr_codes[0]?.count ?? 0;
+            const published = menu.status === "published";
+            return (
+              <li key={menu.id} className="group relative border-b border-line last:border-b-0">
+                <div className="flex flex-col gap-4 px-5 py-5 transition-colors hover:bg-mist/70 sm:flex-row sm:items-center sm:px-6">
+                  <div className="flex min-w-0 flex-1 items-center gap-4">
+                    <span
+                      className={`hidden size-11 shrink-0 place-items-center rounded-2xl sm:grid ${
+                        published ? "bg-glacier text-primary" : "bg-slate-100 text-slate-400"
+                      }`}
+                    >
+                      <BookOpen className="size-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <Link
+                          href={`/menus/${menu.id}`}
+                          className="truncate text-[17px] font-bold tracking-tight text-slate-950 after:absolute after:inset-0 after:content-[''] group-hover:text-primary"
+                        >
+                          {menu.title}
+                        </Link>
+                        <StatusBadge status={menu.status} />
                       </div>
-                      <p className="text-xs text-slate-400 font-medium">
-                        Créée le {new Date(menu.created_at).toLocaleDateString('fr-FR')}
+                      <p className="mt-1 text-[13px] font-medium text-slate-500">
+                        {pluriel(nbCats, "catégorie", "catégories")} · {pluriel(nbItems, "article", "articles")}
+                        {nbQr > 0 && (
+                          <>
+                            {" · "}
+                            <span className="inline-flex items-center gap-1">
+                              <QrCode className="size-3.5" /> {nbQr}
+                            </span>
+                          </>
+                        )}
+                        <span className="hidden md:inline"> · modifiée le {dateFr(menu.updated_at)}</span>
                       </p>
                     </div>
-                    <ChevronRight className="h-5 w-5 text-slate-300 group-hover:text-[#1062FE] transition-colors shrink-0" />
                   </div>
 
-                  <div className="flex items-center gap-3 mt-4 pt-4 border-t border-slate-100">
-                    <button
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleToggleStatus(menu); }}
-                      className="text-xs font-semibold text-slate-500 hover:text-[#1062FE] flex items-center gap-1 transition-colors"
+                  {/* Actions au-dessus du lien qui couvre la ligne */}
+                  <div className="relative z-10 flex items-center gap-1 sm:opacity-70 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                    <Button variant="ghost" size="sm" onClick={() => handleToggleStatus(menu)}>
+                      {published ? <GlobeLock /> : <Globe />}
+                      {published ? "Mettre hors ligne" : "Mettre en ligne"}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => handleDuplicate(menu)}
+                      loading={busyId === menu.id}
+                      aria-label={`Dupliquer ${menu.title}`}
+                      title="Dupliquer"
                     >
-                      <Eye className="w-3.5 h-3.5" />
-                      {menu.status === "published" ? "Dépublier" : "Publier"}
-                    </button>
-                    <button
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleDuplicate(menu); }}
-                      className="text-xs font-semibold text-slate-500 hover:text-[#1062FE] flex items-center gap-1 transition-colors"
+                      {busyId !== menu.id && <Copy />}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => handleDelete(menu)}
+                      className="hover:bg-red-50 hover:text-red-600"
+                      aria-label={`Supprimer ${menu.title}`}
+                      title="Supprimer"
                     >
-                      <Copy className="w-3.5 h-3.5" />
-                      Dupliquer
-                    </button>
-                    <button
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleDelete(menu.id); }}
-                      className="text-xs font-semibold text-slate-500 hover:text-red-500 flex items-center gap-1 transition-colors ml-auto"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Supprimer
-                    </button>
+                      <Trash2 />
+                    </Button>
+                    <ChevronRight className="ml-1 hidden size-5 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-primary sm:block" />
                   </div>
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
-        </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
-    </div>
+
+      <Dialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Nouvelle carte"
+        description="Elle sera créée en brouillon : rien n'est visible par vos clients avant la mise en ligne."
+        busy={creating}
+      >
+        <form onSubmit={handleCreate} className="space-y-5">
+          <Field label="Nom de la carte" htmlFor="menu-title">
+            <Input
+              id="menu-title"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              placeholder="Carte des boissons, Carte du soir, Brunch…"
+              maxLength={80}
+              autoFocus
+              required
+            />
+          </Field>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)} disabled={creating}>
+              Annuler
+            </Button>
+            <Button type="submit" loading={creating} disabled={!newTitle.trim()}>
+              Créer la carte
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+    </>
   );
 }

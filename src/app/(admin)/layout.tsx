@@ -1,22 +1,20 @@
 import * as React from "react";
 import { Sidebar } from "@/components/admin/Sidebar";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { FeedbackProvider } from "@/components/ui/feedback";
+import { carteFontClasses } from "@/lib/carte-fonts";
 
-export default function AdminLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <ProtectedRoute>
-      <div className="flex min-h-screen flex-col lg:flex-row bg-slate-50">
-        <Sidebar />
-        <main className="flex-1 w-full flex flex-col h-screen overflow-y-auto">
-          <div className="p-4 md:p-8 xl:p-12 w-full max-w-7xl mx-auto">
-            {children}
-          </div>
-        </main>
-      </div>
+      <FeedbackProvider>
+        <div className={`flex min-h-screen flex-col bg-mist lg:flex-row ${carteFontClasses}`}>
+          <Sidebar />
+          <main className="min-w-0 flex-1">
+            <div className="mx-auto w-full max-w-[1180px] px-4 pb-24 pt-6 sm:px-6 md:px-10 lg:pt-12">{children}</div>
+          </main>
+        </div>
+      </FeedbackProvider>
     </ProtectedRoute>
   );
 }

@@ -20,6 +20,10 @@
 
   --display: var(--font-display), "Didot", Georgia, serif;
   --body: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+
+  /* La mise en page suit la largeur de la carte elle-même, pas celle de la
+     fenêtre : identique sur un vrai téléphone et dans l'aperçu de l'admin. */
+  container-type: inline-size;
 }
 
 .nox-page {
@@ -60,7 +64,7 @@
 .nox-enseigne {
   font-family: var(--display);
   font-weight: 500;
-  font-size: clamp(2.75rem, 13vw, 4.25rem);
+  font-size: clamp(2.25rem, 13cqi, 4.25rem);
   line-height: 1;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -98,7 +102,7 @@
 .nox-trait {
   display: block;
   height: 1px;
-  width: clamp(1.5rem, 12vw, 4rem);
+  width: clamp(1.5rem, 12cqi, 4rem);
   background: linear-gradient(to right, transparent, var(--brass));
 }
 
@@ -281,7 +285,7 @@
   gap: 1.125rem;
 }
 
-@media (min-width: 40rem) {
+@container (min-width: 40rem) {
   .nox-articles {
     grid-template-columns: 1fr 1fr;
     column-gap: 2.5rem;
@@ -318,16 +322,24 @@
 }
 
 .nox-mesure {
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: 0.75rem;
   font-weight: 400;
   letter-spacing: 0.06em;
   color: var(--smoke);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.nox-tarif > .nox-nom {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .nox-filet {
-  flex: 1;
-  min-width: 1.5rem;
+  flex: 1 0 1rem;
+  min-width: 1rem;
   height: 0;
   border-bottom: 1px dotted var(--rule);
   transform: translateY(-0.2em);
@@ -437,6 +449,11 @@
   font-weight: 300;
   line-height: 1.7;
   color: var(--smoke);
+}
+
+/* Aperçu admin : la carte vit dans un cadre de téléphone, pas dans la fenêtre. */
+.nox-apercu .nox-page {
+  min-height: 100%;
 }
 
 /* --------------------------- Confort & a11y ----------------------------- */

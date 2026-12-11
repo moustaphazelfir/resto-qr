@@ -1,364 +1,782 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Plus, GripVertical, Trash2, X, Edit2, Check, ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { DragDropContext, Draggable, Droppable, type DropResult } from "@hello-pangea/dnd";
+import {
+  ArrowLeft,
+  Check,
+  ExternalLink,
+  Globe,
+  GlobeLock,
+  GripVertical,
+  Pencil,
+  Plus,
+  Smartphone,
+  Trash2,
+  X,
+} from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
-import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
-import Link from "next/link";
+import { parsePrix, prixFr } from "@/lib/format";
+import { publicMenuUrl } from "@/lib/qr";
+import { toCarteCategories, type RawCategory } from "@/lib/carte";
+import { cn } from "@/lib/utils";
+import { Button, buttonClasses } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, Input, Textarea } from "@/components/ui/field";
+import { useFeedback } from "@/components/ui/feedback";
+import { EmptyState, PageHeader, PageSkeleton, StatusBadge } from "@/components/ui/page";
+import { CartePreview } from "@/components/admin/CartePreview";
+import type { Restaurant } from "@/app/m/[shortCode]/types";
 
-export default function MenuEditorByIdPage() {
-  const params = useParams();
-  const router = useRouter();
-  const menuId = params.menuId as string;
+/* -------------------------------------------------------------------------- */
+
+interface Variant {
+  id: string;
+  label: string;
+  price: number;
+  sort_order: number;
+}
+interface Item {
+  id: string;
+  name: string;
+  description: string | null;
+  is_available: boolean;
+  sort_order: number;
+  item_variants: Variant[];
+}
+interface Category {
+  id: string;
+  menu_id: string;
+  name: string;
+  sort_order: number;
+  items: Item[];
+}
+interface Menu {
+  id: string;
+  title: string;
+  status: "draft" | "published" | "archived";
+}
+interface VariantDraft {
+  key: number;
+  label: string;
+  price: string;
+}
+
+const byOrder = (a: { sort_order: number | null }, b: { sort_order: number | null }) =>
+  (a.sort_order ?? 0) - (b.sort_order ?? 0);
+
+const isSilentLabel = (label: string) => !label.trim() || label.trim().toLowerCase() === "standard";
+
+/* -------------------------------------------------------------------------- */
+
+export default function MenuEditorPage() {
+  const { menuId } = useParams<{ menuId: string }>();
   const { restaurantId } = useAuth();
+  const { toast, confirm } = useFeedback();
 
-  const [menuTitle, setMenuTitle] = useState("");
-  const [menuStatus, setMenuStatus] = useState("draft");
-  const [categories, setCategories] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [restaurant, setRestaurant] = useState<Restaurant>({ name: null, address: null, phone: null });
+  const [shortCode, setShortCode] = useState<string | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "missing">("loading");
 
-  // Category State
-  const [isAddingCategory, setIsAddingCategory] = useState(false);
+  // Catégories
+  const [addingCategory, setAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [editingCategoryName, setEditingCategoryName] = useState("");
 
-  // Item Modal State
-  const [isItemModalOpen, setIsItemModalOpen] = useState(false);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
-  const [editItemId, setEditItemId] = useState<string | null>(null);
+  // Fenêtre article
+  const [itemDialog, setItemDialog] = useState<{ categoryId: string; item: Item | null } | null>(null);
   const [itemName, setItemName] = useState("");
   const [itemDescription, setItemDescription] = useState("");
-  const [itemVariants, setItemVariants] = useState([{ label: "Standard", price: "" }]);
-  const [isSavingItem, setIsSavingItem] = useState(false);
+  const [variants, setVariants] = useState<VariantDraft[]>([]);
+  const [itemErrors, setItemErrors] = useState<{ name?: string; prices?: string }>({});
+  const [savingItem, setSavingItem] = useState(false);
+  const variantKey = useRef(0);
 
-  const fetchMenuData = async () => {
-    if (!menuId) return;
-    if (!hasLoadedOnce) setIsLoading(true);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
-    // Get menu info
-    const { data: menu } = await supabase.from("menus").select("*").eq("id", menuId).single();
-    if (menu) {
-      setMenuTitle(menu.title);
-      setMenuStatus(menu.status);
+  /* ------------------------------ Chargement ------------------------------ */
+
+  const fetchMenuData = useCallback(async () => {
+    if (!menuId || !restaurantId) return;
+    const [menuRes, catsRes, restoRes, qrRes] = await Promise.all([
+      supabase.from("menus").select("id, title, status").eq("id", menuId).maybeSingle(),
+      supabase
+        .from("categories")
+        .select(
+          "id, menu_id, name, sort_order, items (id, name, description, is_available, sort_order, item_variants (id, label, price, sort_order))"
+        )
+        .eq("menu_id", menuId),
+      supabase.from("restaurants").select("name, address, phone, theme_config").eq("id", restaurantId).maybeSingle(),
+      supabase
+        .from("qr_codes")
+        .select("short_code")
+        .eq("menu_id", menuId)
+        .eq("active", true)
+        .order("created_at")
+        .limit(1),
+    ]);
+
+    if (!menuRes.data) {
+      setLoadState("missing");
+      return;
     }
-
-    // Get categories with items and variants
-    const { data: cats } = await supabase
-      .from("categories")
-      .select(`*, items (*, item_variants (*))`)
-      .eq("menu_id", menuId)
-      .order("sort_order", { ascending: true });
-
-    if (cats) {
-      cats.forEach(c => {
-        if (c.items) {
-          c.items.sort((a: any, b: any) => a.sort_order - b.sort_order);
-          c.items.forEach((i: any) => {
-            if (i.item_variants) i.item_variants.sort((a: any, b: any) => a.sort_order - b.sort_order);
-          });
-        }
+    setMenu(menuRes.data as Menu);
+    setShortCode(qrRes.data?.[0]?.short_code ?? null);
+    if (restoRes.data) {
+      const r = restoRes.data;
+      setRestaurant({
+        name: r.name,
+        address: r.address,
+        phone: r.phone,
+        tagline: (r.theme_config as { tagline?: string } | null)?.tagline ?? null,
       });
-      setCategories(cats);
     }
-    setIsLoading(false);
-    setHasLoadedOnce(true);
-  };
+    setCategories(
+      ((catsRes.data ?? []) as Category[]).sort(byOrder).map((c) => ({
+        ...c,
+        items: [...(c.items ?? [])].sort(byOrder).map((i) => ({
+          ...i,
+          is_available: i.is_available !== false,
+          item_variants: [...(i.item_variants ?? [])].sort(byOrder).map((v) => ({ ...v, price: Number(v.price) })),
+        })),
+      }))
+    );
+    setLoadState("ready");
+  }, [menuId, restaurantId]);
 
-  useEffect(() => { fetchMenuData(); }, [menuId]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- chargement initial des données
+    fetchMenuData();
+  }, [fetchMenuData]);
+
+  const preview = useMemo(
+    () => toCarteCategories(categories as unknown as RawCategory[]),
+    [categories]
+  );
+  const itemCount = categories.reduce((n, c) => n + c.items.length, 0);
+
+  /* -------------------------------- Statut -------------------------------- */
 
   const toggleStatus = async () => {
-    const newStatus = menuStatus === "published" ? "draft" : "published";
-    const previousStatus = menuStatus;
-    setMenuStatus(newStatus);
-    
-    const { error } = await supabase.from("menus").update({ status: newStatus }).eq("id", menuId);
+    if (!menu) return;
+    const next = menu.status === "published" ? "draft" : "published";
+    if (next === "draft" && shortCode) {
+      const ok = await confirm({
+        title: "Mettre cette carte hors ligne ?",
+        description: "Les QR codes liés afficheront « carte indisponible » jusqu'à sa remise en ligne.",
+        confirmLabel: "Mettre hors ligne",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    setMenu({ ...menu, status: next });
+    const { error } = await supabase.from("menus").update({ status: next }).eq("id", menu.id);
     if (error) {
-      setMenuStatus(previousStatus);
-      alert("Erreur lors du changement de statut: " + error.message);
+      setMenu(menu);
+      toast("Le statut n'a pas pu être modifié.", "error");
+      return;
+    }
+    toast(next === "published" ? "Carte en ligne. Vos clients la voient dans la minute." : "Carte hors ligne.");
+  };
+
+  /* ------------------------------ Catégories ------------------------------ */
+
+  const handleAddCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newCategoryName.trim();
+    if (!name) return;
+    const { data, error } = await supabase
+      .from("categories")
+      .insert({ menu_id: menuId, name, sort_order: categories.length })
+      .select("id, menu_id, name, sort_order")
+      .single();
+    if (error || !data) {
+      toast("La catégorie n'a pas été ajoutée.", "error");
+      return;
+    }
+    setCategories((all) => [...all, { ...(data as Omit<Category, "items">), items: [] }]);
+    setNewCategoryName("");
+    setAddingCategory(false);
+    toast(`Catégorie « ${name} » ajoutée.`);
+  };
+
+  const startRename = (cat: Category) => {
+    setEditingCategoryId(cat.id);
+    setEditingCategoryName(cat.name);
+  };
+
+  const saveRename = async (cat: Category) => {
+    const name = editingCategoryName.trim();
+    setEditingCategoryId(null);
+    if (!name || name === cat.name) return;
+    setCategories((all) => all.map((c) => (c.id === cat.id ? { ...c, name } : c)));
+    const { error } = await supabase.from("categories").update({ name }).eq("id", cat.id);
+    if (error) {
+      setCategories((all) => all.map((c) => (c.id === cat.id ? { ...c, name: cat.name } : c)));
+      toast("Le nouveau nom n'a pas été enregistré.", "error");
     }
   };
 
-  // --- CATEGORIES ---
-  const handleAddCategory = async () => {
-    if (!newCategoryName.trim()) return;
-    await supabase.from("categories").insert([{ menu_id: menuId, name: newCategoryName, sort_order: categories.length }]);
-    setNewCategoryName(""); setIsAddingCategory(false); fetchMenuData();
-  };
-
-  const startEditingCategory = (cat: any) => { setEditingCategoryId(cat.id); setEditingCategoryName(cat.name); };
-
-  const saveCategoryName = async (id: string) => {
-    if (!editingCategoryName.trim()) return;
-    await supabase.from("categories").update({ name: editingCategoryName }).eq("id", id);
-    setEditingCategoryId(null); fetchMenuData();
-  };
-
-  const handleDeleteCategory = async (id: string) => {
-    if (!window.confirm("Supprimer cette catégorie et tous ses plats ?")) return;
-    const previousCategories = [...categories];
-    setCategories(prev => prev.filter(c => c.id !== id));
-    
-    const { error } = await supabase.from("categories").delete().eq("id", id);
+  const handleDeleteCategory = async (cat: Category) => {
+    const ok = await confirm({
+      title: `Supprimer « ${cat.name} » ?`,
+      description:
+        cat.items.length > 0
+          ? `Ses ${cat.items.length} article${cat.items.length > 1 ? "s" : ""} et leurs prix seront supprimés définitivement.`
+          : "Cette catégorie est vide.",
+      confirmLabel: "Supprimer la catégorie",
+      danger: true,
+    });
+    if (!ok) return;
+    const previous = categories;
+    setCategories((all) => all.filter((c) => c.id !== cat.id));
+    const { error } = await supabase.from("categories").delete().eq("id", cat.id);
     if (error) {
-      setCategories(previousCategories);
-      alert("Erreur lors de la suppression de la catégorie: " + error.message);
+      setCategories(previous);
+      toast("La suppression a échoué.", "error");
+      return;
     }
+    toast(`Catégorie « ${cat.name} » supprimée.`);
   };
 
   const onDragEnd = async (result: DropResult) => {
-    if (!result.destination) return;
-    const src = result.source.index; const dst = result.destination.index;
-    if (src === dst) return;
-    const newCats = Array.from(categories);
-    const [moved] = newCats.splice(src, 1);
-    newCats.splice(dst, 0, moved);
-    setCategories(newCats);
-    const updates = newCats.map((cat, i) => ({ id: cat.id, menu_id: cat.menu_id, name: cat.name, sort_order: i }));
-    await supabase.from("categories").upsert(updates);
-  };
-
-  // --- ITEMS ---
-  const openItemModal = (categoryId: string, itemToEdit?: any) => {
-    setSelectedCategoryId(categoryId);
-    if (itemToEdit) {
-      setEditItemId(itemToEdit.id);
-      setItemName(itemToEdit.name);
-      setItemDescription(itemToEdit.description || "");
-      setItemVariants(itemToEdit.item_variants?.length > 0
-        ? itemToEdit.item_variants.map((v: any) => ({ label: v.label, price: v.price.toString() }))
-        : [{ label: "Standard", price: "" }]);
-    } else {
-      setEditItemId(null); setItemName(""); setItemDescription("");
-      setItemVariants([{ label: "Standard", price: "" }]);
-    }
-    setIsItemModalOpen(true);
-  };
-
-  const closeItemModal = () => { setIsItemModalOpen(false); setSelectedCategoryId(null); setEditItemId(null); };
-  const addVariantField = () => setItemVariants([...itemVariants, { label: "", price: "" }]);
-  const updateVariant = (i: number, f: "label" | "price", v: string) => { const nv = [...itemVariants]; nv[i][f] = v; setItemVariants(nv); };
-  const removeVariant = (i: number) => setItemVariants(itemVariants.filter((_, idx) => idx !== i));
-
-  const handleSaveItem = async () => {
-    if (!itemName.trim() || !selectedCategoryId || itemVariants.length === 0) return;
-    setIsSavingItem(true);
-    let currentItemId = editItemId;
-
-    if (editItemId) {
-      await supabase.from("items").update({ name: itemName, description: itemDescription }).eq("id", editItemId);
-      await supabase.from("item_variants").delete().eq("item_id", editItemId);
-    } else {
-      const { data: newItem } = await supabase.from("items").insert([{ category_id: selectedCategoryId, name: itemName, description: itemDescription }]).select().single();
-      if (newItem) currentItemId = newItem.id;
-    }
-
-    if (currentItemId) {
-      const variants = itemVariants.map((v, idx) => ({
-        item_id: currentItemId, label: v.label || "Standard",
-        price: parseFloat(v.price.replace(",", ".")) || 0, sort_order: idx
-      }));
-      await supabase.from("item_variants").insert(variants);
-      closeItemModal(); fetchMenuData();
-    }
-    setIsSavingItem(false);
-  };
-
-  const handleDeleteItem = async (itemId: string) => {
-    if (!window.confirm("Supprimer ce plat ?")) return;
-    const previousCategories = [...categories];
-    setCategories(prev => prev.map(c => ({
-      ...c,
-      items: c.items ? c.items.filter((i: any) => i.id !== itemId) : []
-    })));
-
-    const { error } = await supabase.from("items").delete().eq("id", itemId);
+    if (!result.destination || result.source.index === result.destination.index) return;
+    const previous = categories;
+    const next = [...categories];
+    const [moved] = next.splice(result.source.index, 1);
+    next.splice(result.destination.index, 0, moved);
+    setCategories(next.map((c, i) => ({ ...c, sort_order: i })));
+    const { error } = await supabase.rpc("reorder_categories", {
+      p_menu_id: menuId,
+      p_ids: next.map((c) => c.id),
+    });
     if (error) {
-      setCategories(previousCategories);
-      alert("Erreur lors de la suppression du plat: " + error.message);
+      setCategories(previous);
+      toast("Le nouvel ordre n'a pas été enregistré.", "error");
     }
   };
 
-  if (isLoading) return (
-    <div className="flex flex-col items-center justify-center py-20">
-      <div className="h-8 w-8 rounded-full border-4 border-slate-200 border-t-[#1062FE] animate-spin mb-4"></div>
-      <div className="text-slate-500 font-medium">Chargement de la carte...</div>
-    </div>
-  );
+  /* -------------------------------- Articles ------------------------------- */
+
+  const newVariant = (label = "", price = ""): VariantDraft => ({ key: ++variantKey.current, label, price });
+
+  const openItemDialog = (categoryId: string, item: Item | null = null) => {
+    setItemDialog({ categoryId, item });
+    setItemErrors({});
+    setItemName(item?.name ?? "");
+    setItemDescription(item?.description ?? "");
+    setVariants(
+      item && item.item_variants.length > 0
+        ? item.item_variants.map((v) =>
+            newVariant(isSilentLabel(v.label) ? "" : v.label, v.price.toFixed(2).replace(".", ","))
+          )
+        : [newVariant()]
+    );
+  };
+
+  const updateVariant = (key: number, field: "label" | "price", value: string) =>
+    setVariants((all) => all.map((v) => (v.key === key ? { ...v, [field]: value } : v)));
+
+  const handleSaveItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!itemDialog) return;
+
+    const errors: typeof itemErrors = {};
+    if (!itemName.trim()) errors.name = "Donnez un nom à l'article.";
+    const parsed = variants.map((v) => ({ label: v.label.trim(), price: parsePrix(v.price) }));
+    if (parsed.some((v) => v.price === null)) errors.prices = "Chaque format doit avoir un prix valide, par exemple 3,50.";
+    else if (parsed.length > 1 && parsed.some((v) => !v.label))
+      errors.prices = "Avec plusieurs prix, nommez chaque format (25 cl, 50 cl, Bouteille…).";
+    setItemErrors(errors);
+    if (errors.name || errors.prices) return;
+
+    setSavingItem(true);
+    const { error } = await supabase.rpc("save_item", {
+      p_item_id: itemDialog.item?.id ?? null,
+      p_category_id: itemDialog.categoryId,
+      p_name: itemName.trim(),
+      p_description: itemDescription.trim(),
+      p_variants: parsed.map((v) => ({ label: v.label || "Standard", price: v.price })),
+    });
+    setSavingItem(false);
+
+    if (error) {
+      toast("L'article n'a pas été enregistré. Rien n'a été modifié.", "error");
+      return;
+    }
+    toast(itemDialog.item ? `« ${itemName.trim()} » mis à jour.` : `« ${itemName.trim()} » ajouté.`);
+    setItemDialog(null);
+    fetchMenuData();
+  };
+
+  const handleDeleteItem = async (item: Item) => {
+    const ok = await confirm({
+      title: `Supprimer « ${item.name} » ?`,
+      description: "L'article et tous ses prix seront retirés de la carte.",
+      confirmLabel: "Supprimer l'article",
+      danger: true,
+    });
+    if (!ok) return;
+    const previous = categories;
+    setCategories((all) => all.map((c) => ({ ...c, items: c.items.filter((i) => i.id !== item.id) })));
+    const { error } = await supabase.from("items").delete().eq("id", item.id);
+    if (error) {
+      setCategories(previous);
+      toast("La suppression a échoué.", "error");
+      return;
+    }
+    toast(`« ${item.name} » supprimé.`);
+  };
+
+  const toggleAvailability = async (item: Item) => {
+    const next = !item.is_available;
+    const apply = (value: boolean) =>
+      setCategories((all) =>
+        all.map((c) => ({ ...c, items: c.items.map((i) => (i.id === item.id ? { ...i, is_available: value } : i)) }))
+      );
+    apply(next);
+    const { error } = await supabase.from("items").update({ is_available: next }).eq("id", item.id);
+    if (error) {
+      apply(!next);
+      toast("La disponibilité n'a pas été modifiée.", "error");
+      return;
+    }
+    toast(next ? `« ${item.name} » de nouveau disponible.` : `« ${item.name} » affiché comme épuisé.`);
+  };
+
+  /* --------------------------------- Rendu --------------------------------- */
+
+  if (loadState === "loading") return <PageSkeleton label="Chargement de la carte" />;
+  if (loadState === "missing" || !menu)
+    return (
+      <EmptyState
+        icon={X}
+        title="Carte introuvable"
+        description="Elle a peut-être été supprimée, ou elle appartient à un autre établissement."
+        action={
+          <Link href="/menus" className={buttonClasses("secondary")}>
+            <ArrowLeft /> Retour aux cartes
+          </Link>
+        }
+      />
+    );
+
+  const published = menu.status === "published";
 
   return (
-    <div className="max-w-4xl space-y-8 animate-in fade-in duration-500 pb-20">
-      {/* Page Header */}
-      <div className="space-y-4">
-        <Link href="/menus" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-[#1062FE] transition-colors">
-          <ArrowLeft className="w-4 h-4" /> Retour aux cartes
-        </Link>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <h1 className="text-2xl font-extrabold text-slate-900">{menuTitle}</h1>
-            <span className={`px-2.5 py-1 text-xs font-bold rounded-full ${menuStatus === "published" ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}>
-              {menuStatus === "published" ? "Publiée" : "Brouillon"}
-            </span>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={toggleStatus}>
-              {menuStatus === "published" ? <><EyeOff className="w-4 h-4 mr-2" />Dépublier</> : <><Eye className="w-4 h-4 mr-2" />Publier</>}
+    <>
+      <PageHeader
+        back={
+          <Link
+            href="/menus"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 transition-colors hover:text-primary"
+          >
+            <ArrowLeft className="size-4" /> Cartes
+          </Link>
+        }
+        title={menu.title}
+        meta={<StatusBadge status={menu.status} />}
+        description={`${categories.length} catégorie${categories.length > 1 ? "s" : ""}, ${itemCount} article${itemCount > 1 ? "s" : ""}. Les modifications sont enregistrées immédiatement.`}
+        actions={
+          <>
+            <Button variant="secondary" className="xl:hidden" onClick={() => setPreviewOpen(true)}>
+              <Smartphone /> Aperçu
             </Button>
-            <Button variant="primary" onClick={() => setIsAddingCategory(true)}>
-              <Plus className="w-4 h-4 mr-2" /> Nouvelle Catégorie
+            {published && shortCode && (
+              <a
+                href={publicMenuUrl(shortCode)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonClasses("secondary")}
+              >
+                <ExternalLink /> Voir en ligne
+              </a>
+            )}
+            <Button variant={published ? "secondary" : "primary"} onClick={toggleStatus}>
+              {published ? <GlobeLock /> : <Globe />}
+              {published ? "Mettre hors ligne" : "Mettre en ligne"}
             </Button>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      {isAddingCategory && (
-        <Card className="border-[#1062FE]/30 shadow-md shadow-blue-500/5">
-          <CardContent className="p-4 flex flex-col sm:flex-row gap-3">
-            <input type="text" placeholder="Nom de la catégorie (ex: Bières Pression)" value={newCategoryName}
-              onChange={(e) => setNewCategoryName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleAddCategory()} autoFocus
-              className="flex-1 h-10 px-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#1062FE]/20 focus:border-[#1062FE]" />
-            <div className="flex gap-2">
-              <Button variant="primary" onClick={handleAddCategory}>Enregistrer</Button>
-              <Button variant="ghost" onClick={() => setIsAddingCategory(false)}>Annuler</Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_300px]">
+        {/* ------------------------------ Édition ------------------------------ */}
+        <div className="min-w-0 space-y-5">
+          {categories.length === 0 && !addingCategory ? (
+            <EmptyState
+              icon={Plus}
+              title="Cette carte est vide"
+              description="Commencez par une catégorie, par exemple « Bières pression » ou « Cocktails »."
+              action={
+                <Button onClick={() => setAddingCategory(true)}>
+                  <Plus /> Ajouter une catégorie
+                </Button>
+              }
+            />
+          ) : (
+            <DragDropContext onDragEnd={onDragEnd}>
+              <Droppable droppableId="categories">
+                {(dropProvided) => (
+                  <div ref={dropProvided.innerRef} {...dropProvided.droppableProps} className="space-y-5">
+                    {categories.map((cat, index) => (
+                      <Draggable key={cat.id} draggableId={cat.id} index={index}>
+                        {(provided, snapshot) => (
+                          <section
+                            ref={provided.innerRef}
+                            {...provided.draggableProps}
+                            aria-label={cat.name}
+                            className={cn(
+                              "overflow-hidden rounded-[1.5rem] border bg-white transition-shadow",
+                              snapshot.isDragging ? "border-primary/40 shadow-pop" : "border-line shadow-soft"
+                            )}
+                          >
+                            {/* En-tête de catégorie */}
+                            <div className="group/cat flex items-center gap-2 border-b border-line py-3 pl-2 pr-3 sm:pl-3">
+                              <span
+                                {...provided.dragHandleProps}
+                                aria-label={`Déplacer ${cat.name}`}
+                                className="cursor-grab rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-500 active:cursor-grabbing"
+                              >
+                                <GripVertical className="size-5" />
+                              </span>
 
-      {categories.length === 0 && !isAddingCategory ? (
-        <div className="text-center py-12 border-2 border-dashed border-slate-200 rounded-[1.5rem]">
-          <p className="text-slate-500 font-medium mb-4">Cette carte est vide.</p>
-          <Button variant="outline" onClick={() => setIsAddingCategory(true)}>Créer la première catégorie</Button>
-        </div>
-      ) : (
-        <DragDropContext onDragEnd={onDragEnd}>
-          <Droppable droppableId="categories">
-            {(provided) => (
-              <div {...provided.droppableProps} ref={provided.innerRef} className="space-y-6">
-                {categories.map((cat, index) => (
-                  <Draggable key={cat.id} draggableId={cat.id} index={index}>
-                    {(provided, snapshot) => (
-                      <div ref={provided.innerRef} {...provided.draggableProps}
-                        className={snapshot.isDragging ? "opacity-90 scale-[1.02] shadow-2xl transition-transform" : ""}>
-                        <Card className="overflow-hidden border border-slate-200 shadow-sm transition-all">
-                          <div className="bg-slate-50/80 border-b border-slate-100 p-4 flex items-center justify-between group">
-                            <div className="flex items-center gap-3 flex-1">
-                              <div {...provided.dragHandleProps} className="p-1 hover:bg-slate-200 rounded text-slate-400 cursor-grab active:cursor-grabbing">
-                                <GripVertical className="h-5 w-5" />
-                              </div>
                               {editingCategoryId === cat.id ? (
-                                <div className="flex items-center gap-2 flex-1 max-w-sm">
-                                  <input type="text" value={editingCategoryName} onChange={(e) => setEditingCategoryName(e.target.value)}
-                                    onKeyDown={(e) => e.key === "Enter" && saveCategoryName(cat.id)} autoFocus
-                                    className="flex-1 h-8 px-2 rounded border border-[#1062FE] text-lg font-bold text-slate-900 focus:outline-none" />
-                                  <button onClick={() => saveCategoryName(cat.id)} className="text-[#1062FE] hover:text-blue-700 bg-blue-50 p-1 rounded"><Check className="h-4 w-4" /></button>
-                                  <button onClick={() => setEditingCategoryId(null)} className="text-slate-400 hover:text-slate-600 bg-slate-100 p-1 rounded"><X className="h-4 w-4" /></button>
-                                </div>
+                                <form
+                                  className="flex flex-1 items-center gap-2"
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    saveRename(cat);
+                                  }}
+                                >
+                                  <Input
+                                    value={editingCategoryName}
+                                    onChange={(e) => setEditingCategoryName(e.target.value)}
+                                    onKeyDown={(e) => e.key === "Escape" && setEditingCategoryId(null)}
+                                    aria-label="Nom de la catégorie"
+                                    className="h-9 max-w-sm text-base font-bold"
+                                    autoFocus
+                                  />
+                                  <Button type="submit" size="icon-sm" aria-label="Enregistrer le nom">
+                                    <Check />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    onClick={() => setEditingCategoryId(null)}
+                                    aria-label="Annuler"
+                                  >
+                                    <X />
+                                  </Button>
+                                </form>
                               ) : (
-                                <div className="flex items-center gap-2 cursor-pointer" onDoubleClick={() => startEditingCategory(cat)}>
-                                  <h2 className="text-lg font-bold text-slate-900">{cat.name}</h2>
-                                  <button onClick={() => startEditingCategory(cat)} className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-[#1062FE] transition-opacity"><Edit2 className="h-4 w-4" /></button>
+                                <div className="flex min-w-0 flex-1 items-center gap-1">
+                                  <h2
+                                    className="cursor-text truncate text-[17px] font-bold tracking-tight text-slate-950"
+                                    onDoubleClick={() => startRename(cat)}
+                                    title="Double-cliquez pour renommer"
+                                  >
+                                    {cat.name}
+                                  </h2>
+                                  <span className="ml-1 text-sm font-semibold text-slate-400 tabular">
+                                    {cat.items.length}
+                                  </span>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    onClick={() => startRename(cat)}
+                                    aria-label={`Renommer ${cat.name}`}
+                                    className="text-slate-400 opacity-0 focus-visible:opacity-100 group-hover/cat:opacity-100"
+                                  >
+                                    <Pencil />
+                                  </Button>
                                 </div>
                               )}
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <Button variant="ghost" size="sm" onClick={() => openItemModal(cat.id)} className="h-8 font-semibold text-[#1062FE]">+ Ajouter un plat</Button>
-                              <Button variant="ghost" size="icon" onClick={() => handleDeleteCategory(cat.id)} className="h-8 w-8 text-slate-400 hover:text-red-500 hover:bg-red-50"><Trash2 className="h-4 w-4" /></Button>
-                            </div>
-                          </div>
-                          <CardContent className="p-0">
-                            {(!cat.items || cat.items.length === 0) ? (
-                              <div className="p-4 text-center text-sm font-medium text-slate-400 py-6 bg-white">Aucun plat. Cliquez sur "+ Ajouter un plat".</div>
-                            ) : (
-                              <div className="divide-y divide-slate-100">
-                                {cat.items.map((item: any) => (
-                                  <div key={item.id} className="p-4 bg-white flex justify-between group/item hover:bg-slate-50/50 transition-colors">
-                                    <div className="flex-1 pr-4">
-                                      <h3 className="font-bold text-slate-900">{item.name}</h3>
-                                      {item.description && <p className="text-sm text-slate-500 mt-1">{item.description}</p>}
-                                    </div>
-                                    <div className="flex flex-col items-end min-w-[120px]">
-                                      {item.item_variants?.map((v: any) => (
-                                        <div key={v.id} className="flex justify-between w-full text-sm mb-1 last:mb-0">
-                                          <span className="text-slate-500 font-medium mr-3">{v.label !== "Standard" ? v.label : ""}</span>
-                                          <span className="font-bold text-slate-900">{v.price.toFixed(2)} €</span>
-                                        </div>
-                                      ))}
-                                      <div className="flex gap-2 mt-2 opacity-0 group-hover/item:opacity-100 transition-opacity">
-                                        <button onClick={() => openItemModal(cat.id, item)} className="text-xs text-[#1062FE] hover:underline font-semibold flex items-center"><Edit2 className="w-3 h-3 mr-1" /> Éditer</button>
-                                        <button onClick={() => handleDeleteItem(item.id)} className="text-xs text-red-500 hover:underline font-semibold flex items-center"><Trash2 className="w-3 h-3 mr-1" /> Supprimer</button>
-                                      </div>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </CardContent>
-                        </Card>
-                      </div>
-                    )}
-                  </Draggable>
-                ))}
-                {provided.placeholder}
-              </div>
-            )}
-          </Droppable>
-        </DragDropContext>
-      )}
 
-      {/* ITEM MODAL */}
-      {isItemModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in">
-          <Card className="w-full max-w-lg shadow-2xl border-0">
-            <div className="flex items-center justify-between p-6 border-b border-slate-100">
-              <h2 className="text-xl font-bold text-slate-900">{editItemId ? "Modifier le plat" : "Ajouter un plat"}</h2>
-              <button onClick={closeItemModal} className="text-slate-400 hover:text-slate-600"><X className="w-6 h-6" /></button>
-            </div>
-            <CardContent className="p-6 space-y-5">
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-slate-700">Nom du plat</label>
-                <input type="text" placeholder="Ex: Bière Blonde" value={itemName} onChange={e => setItemName(e.target.value)}
-                  className="w-full h-11 px-3 rounded-lg border border-slate-200 focus:outline-none focus:border-[#1062FE] focus:ring-1 focus:ring-[#1062FE]" />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-slate-700">Description (Optionnel)</label>
-                <textarea placeholder="Ingrédients, provenance..." value={itemDescription} onChange={e => setItemDescription(e.target.value)}
-                  className="w-full p-3 rounded-lg border border-slate-200 focus:outline-none focus:border-[#1062FE] focus:ring-1 focus:ring-[#1062FE] min-h-[80px]" />
-              </div>
-              <div className="space-y-3 pt-2">
-                <label className="text-sm font-semibold text-slate-700">Prix & Formats</label>
-                {itemVariants.map((variant, idx) => (
-                  <div key={idx} className="flex gap-2 items-center">
-                    <input type="text" placeholder="Ex: 25 cl, Pinte..." value={variant.label} onChange={e => updateVariant(idx, "label", e.target.value)}
-                      className="flex-1 h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-[#1062FE] focus:outline-none" />
-                    <div className="relative w-28">
-                      <input type="number" step="0.01" placeholder="0.00" value={variant.price} onChange={e => updateVariant(idx, "price", e.target.value)}
-                        className="w-full h-10 pl-3 pr-6 rounded-lg border border-slate-200 text-sm focus:border-[#1062FE] focus:outline-none font-bold" />
-                      <span className="absolute right-3 top-2.5 text-slate-400 font-medium">€</span>
-                    </div>
-                    {itemVariants.length > 1 && (<button onClick={() => removeVariant(idx)} className="p-2 text-slate-400 hover:text-red-500"><X className="w-4 h-4" /></button>)}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => openItemDialog(cat.id)}
+                                className="text-primary hover:bg-primary-soft hover:text-primary"
+                              >
+                                <Plus /> <span className="hidden sm:inline">Ajouter un article</span>
+                                <span className="sm:hidden">Article</span>
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                onClick={() => handleDeleteCategory(cat)}
+                                aria-label={`Supprimer la catégorie ${cat.name}`}
+                                className="text-slate-400 hover:bg-red-50 hover:text-red-600"
+                              >
+                                <Trash2 />
+                              </Button>
+                            </div>
+
+                            {/* Articles */}
+                            {cat.items.length === 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => openItemDialog(cat.id)}
+                                className="flex w-full items-center justify-center gap-2 py-8 text-sm font-semibold text-slate-400 transition-colors hover:bg-mist hover:text-primary"
+                              >
+                                <Plus className="size-4" /> Ajouter le premier article
+                              </button>
+                            ) : (
+                              <ul className="divide-y divide-line">
+                                {cat.items.map((item) => (
+                                  <li
+                                    key={item.id}
+                                    className="group/item flex gap-4 px-4 py-3.5 transition-colors hover:bg-mist/70 sm:px-5"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => openItemDialog(cat.id, item)}
+                                      className="min-w-0 flex-1 text-left"
+                                    >
+                                      <span className="flex items-center gap-2">
+                                        <span
+                                          className={cn(
+                                            "truncate font-semibold",
+                                            item.is_available ? "text-slate-900" : "text-slate-400 line-through decoration-slate-300"
+                                          )}
+                                        >
+                                          {item.name}
+                                        </span>
+                                        {!item.is_available && (
+                                          <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500">
+                                            Épuisé
+                                          </span>
+                                        )}
+                                      </span>
+                                      {item.description && (
+                                        <span className="mt-0.5 line-clamp-1 block text-sm font-medium text-slate-500">
+                                          {item.description}
+                                        </span>
+                                      )}
+                                    </button>
+
+                                    <div className="flex shrink-0 flex-col items-end justify-center gap-1">
+                                      {item.item_variants.map((v) => (
+                                        <span key={v.id} className="flex items-baseline gap-2 whitespace-nowrap text-sm">
+                                          {!isSilentLabel(v.label) && (
+                                            <span className="font-medium text-slate-500">{v.label}</span>
+                                          )}
+                                          <span className="font-bold text-slate-950 tabular">{prixFr(v.price)}</span>
+                                        </span>
+                                      ))}
+                                    </div>
+
+                                    <div className="flex shrink-0 items-center gap-0.5 self-center sm:opacity-0 sm:transition-opacity sm:focus-within:opacity-100 sm:group-hover/item:opacity-100">
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => toggleAvailability(item)}
+                                        aria-pressed={!item.is_available}
+                                        className="hidden text-slate-500 md:inline-flex"
+                                      >
+                                        {item.is_available ? "Épuisé" : "Disponible"}
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        onClick={() => openItemDialog(cat.id, item)}
+                                        aria-label={`Modifier ${item.name}`}
+                                        className="text-slate-400"
+                                      >
+                                        <Pencil />
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        onClick={() => handleDeleteItem(item)}
+                                        aria-label={`Supprimer ${item.name}`}
+                                        className="text-slate-400 hover:bg-red-50 hover:text-red-600"
+                                      >
+                                        <Trash2 />
+                                      </Button>
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </section>
+                        )}
+                      </Draggable>
+                    ))}
+                    {dropProvided.placeholder}
                   </div>
-                ))}
-                <button onClick={addVariantField} className="text-sm font-semibold text-[#1062FE] hover:underline flex items-center mt-2">
-                  <Plus className="w-3 h-3 mr-1" /> Ajouter un format
-                </button>
+                )}
+              </Droppable>
+            </DragDropContext>
+          )}
+
+          {/* Ajout de catégorie : en ligne, en bas de liste */}
+          {addingCategory ? (
+            <form
+              onSubmit={handleAddCategory}
+              className="flex flex-col gap-2 rounded-[1.5rem] border border-primary/30 bg-white p-3 shadow-lift sm:flex-row"
+            >
+              <Input
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setAddingCategory(false)}
+                placeholder="Nom de la catégorie, ex. Bières pression"
+                aria-label="Nom de la nouvelle catégorie"
+                maxLength={60}
+                autoFocus
+              />
+              <div className="flex gap-2">
+                <Button type="submit" disabled={!newCategoryName.trim()}>
+                  Ajouter
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setAddingCategory(false)}>
+                  Annuler
+                </Button>
               </div>
-            </CardContent>
-            <div className="p-6 border-t border-slate-100 flex justify-end gap-3 bg-slate-50 rounded-b-[1.5rem]">
-              <Button variant="ghost" onClick={closeItemModal}>Annuler</Button>
-              <Button variant="primary" onClick={handleSaveItem} disabled={isSavingItem || !itemName.trim()}>
-                {isSavingItem ? "Sauvegarde..." : "Enregistrer"}
-              </Button>
-            </div>
-          </Card>
+            </form>
+          ) : (
+            categories.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setAddingCategory(true)}
+                className="flex w-full items-center justify-center gap-2 rounded-[1.5rem] border border-dashed border-slate-300 py-4 text-sm font-semibold text-slate-500 transition-colors hover:border-primary/50 hover:bg-white hover:text-primary"
+              >
+                <Plus className="size-4" /> Nouvelle catégorie
+              </button>
+            )
+          )}
         </div>
-      )}
-    </div>
+
+        {/* ------------------------- Aperçu en direct ------------------------- */}
+        <aside className="hidden xl:block" aria-label="Aperçu client">
+          <div className="sticky top-10">
+            <p className="mb-4 text-center text-[13px] font-semibold text-slate-500">
+              Ce que voient vos clients
+              {!published && <span className="block font-medium text-amber-600">Brouillon : pas encore en ligne</span>}
+            </p>
+            <CartePreview titreCarte={menu.title} restaurant={restaurant} categories={preview} />
+          </div>
+        </aside>
+      </div>
+
+      {/* Aperçu sur petits écrans */}
+      <Dialog open={previewOpen} onClose={() => setPreviewOpen(false)} title="Aperçu client" size="sm">
+        <CartePreview titreCarte={menu.title} restaurant={restaurant} categories={preview} className="scale-95" />
+      </Dialog>
+
+      {/* Fenêtre article */}
+      <Dialog
+        open={itemDialog !== null}
+        onClose={() => setItemDialog(null)}
+        title={itemDialog?.item ? "Modifier l'article" : "Nouvel article"}
+        description={categories.find((c) => c.id === itemDialog?.categoryId)?.name}
+        busy={savingItem}
+      >
+        <form onSubmit={handleSaveItem} className="space-y-5" noValidate>
+          <Field label="Nom" htmlFor="item-name" error={itemErrors.name}>
+            <Input
+              id="item-name"
+              value={itemName}
+              onChange={(e) => setItemName(e.target.value)}
+              placeholder="Chiroubles, Mojito, Blonde…"
+              maxLength={80}
+              aria-invalid={!!itemErrors.name}
+              autoFocus
+            />
+          </Field>
+
+          <Field
+            label="Description"
+            htmlFor="item-desc"
+            optional
+            hint="Cépage, origine, ingrédients… Une ligne suffit."
+          >
+            <Textarea
+              id="item-desc"
+              value={itemDescription}
+              onChange={(e) => setItemDescription(e.target.value)}
+              placeholder="Gamay, cru du Beaujolais, fruité et élégant"
+              maxLength={240}
+              rows={2}
+            />
+          </Field>
+
+          <fieldset className="space-y-2.5">
+            <legend className="mb-1.5 text-sm font-semibold text-slate-800">Prix</legend>
+            <p className="-mt-1 mb-2 text-[13px] text-slate-500">
+              Un seul prix : laissez le format vide. Plusieurs formats : verre, bouteille, 25 cl, 50 cl…
+            </p>
+            {variants.map((v, idx) => (
+              <div key={v.key} className="flex items-center gap-2">
+                <Input
+                  value={v.label}
+                  onChange={(e) => updateVariant(v.key, "label", e.target.value)}
+                  placeholder={variants.length > 1 ? "Format" : "Format (facultatif)"}
+                  aria-label={`Format ${idx + 1}`}
+                  maxLength={30}
+                  className="flex-1"
+                />
+                <div className="relative w-32 shrink-0">
+                  <Input
+                    value={v.price}
+                    onChange={(e) => updateVariant(v.key, "price", e.target.value)}
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    aria-label={`Prix ${idx + 1} en euros`}
+                    aria-invalid={!!itemErrors.prices && parsePrix(v.price) === null}
+                    className="pr-8 text-right font-bold tabular"
+                  />
+                  <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
+                    €
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setVariants((all) => all.filter((x) => x.key !== v.key))}
+                  disabled={variants.length === 1}
+                  aria-label={`Retirer le format ${idx + 1}`}
+                  className="text-slate-400 hover:text-red-600 disabled:opacity-0"
+                >
+                  <X />
+                </Button>
+              </div>
+            ))}
+            {itemErrors.prices && (
+              <p role="alert" className="text-[13px] font-medium text-red-600">
+                {itemErrors.prices}
+              </p>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setVariants((all) => [...all, newVariant()])}
+              className="-ml-2 text-primary hover:bg-primary-soft hover:text-primary"
+            >
+              <Plus /> Ajouter un format
+            </Button>
+          </fieldset>
+
+          <div className="-mx-6 -mb-6 flex flex-col-reverse gap-2 border-t border-line bg-mist px-6 py-4 sm:flex-row sm:justify-end">
+            <Button type="button" variant="secondary" onClick={() => setItemDialog(null)} disabled={savingItem}>
+              Annuler
+            </Button>
+            <Button type="submit" loading={savingItem}>
+              {itemDialog?.item ? "Enregistrer" : "Ajouter l'article"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+    </>
   );
 }

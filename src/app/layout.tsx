@@ -8,8 +8,8 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "RestoQR - Menu Premium",
-  description: "La carte digitale de votre restaurant",
+  title: "NOX — Bar lounge à Mâcon",
+  description: "Bar lounge, tapas, braséro et brunch à Mâcon.",
 };
 
 import { AuthProvider } from "@/contexts/AuthContext";
@@ -24,7 +24,7 @@ export default function RootLayout({
       lang="fr"
       className={`${plusJakartaSans.variable} font-sans antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-50 text-slate-800 selection:bg-blue-100 selection:text-blue-900">
+      <body className="min-h-full flex flex-col bg-slate-50 text-slate-800 selection:bg-amber-100 selection:text-amber-950">
         <AuthProvider>
           {children}
         </AuthProvider>

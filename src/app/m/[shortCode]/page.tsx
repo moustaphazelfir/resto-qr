@@ -1,19 +1,24 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { CARTE_SELECT, toCarteCategories, type RawCategory } from "@/lib/carte";
 import { CarteBrowser } from "./CarteBrowser";
-import type { Categorie, Restaurant } from "./types";
+import type { Restaurant } from "./types";
 
 // La carte doit refléter les changements de l'admin sans redéploiement.
 export const revalidate = 60;
 
 type PageProps = { params: Promise<{ shortCode: string }> };
 
-async function chargerCarte(shortCode: string) {
+/** Mémoïsé par requête : generateMetadata et la page partagent le même chargement. */
+const chargerCarte = cache(async (shortCode: string) => {
+  if (!/^[A-Z0-9]{4,16}$/i.test(shortCode)) return null;
+
   const { data: qr } = await supabase
     .from("qr_codes")
     .select("menu_id, restaurant_id")
-    .eq("short_code", shortCode)
+    .eq("short_code", shortCode.toUpperCase())
     .eq("active", true)
     .maybeSingle();
 
@@ -21,43 +26,27 @@ async function chargerCarte(shortCode: string) {
 
   const [menuRes, restoRes, catsRes] = await Promise.all([
     supabase.from("menus").select("title, status").eq("id", qr.menu_id).maybeSingle(),
-    supabase.from("restaurants").select("name, address, phone").eq("id", qr.restaurant_id).maybeSingle(),
-    supabase
-      .from("categories")
-      .select(
-        "id, name, sort_order, items (id, name, description, is_available, sort_order, item_variants (id, label, price, sort_order))"
-      )
-      .eq("menu_id", qr.menu_id)
-      .order("sort_order", { ascending: true }),
+    supabase.from("restaurants").select("name, address, phone, theme_config").eq("id", qr.restaurant_id).maybeSingle(),
+    supabase.from("categories").select(CARTE_SELECT).eq("menu_id", qr.menu_id),
   ]);
 
   // Une carte dépubliée ne doit plus être servie par son QR code.
   if (!menuRes.data || menuRes.data.status !== "published") return null;
 
-  const parOrdre = (a: { sort_order: number }, b: { sort_order: number }) => a.sort_order - b.sort_order;
-
-  const categories: Categorie[] = (catsRes.data ?? [])
-    .map((cat) => ({
-      id: cat.id,
-      name: cat.name,
-      items: [...(cat.items ?? [])].sort(parOrdre).map((item) => ({
-        id: item.id,
-        name: item.name,
-        description: item.description,
-        isAvailable: item.is_available !== false,
-        variants: [...(item.item_variants ?? [])]
-          .sort(parOrdre)
-          .map((v) => ({ id: v.id, label: (v.label ?? "").trim(), price: Number(v.price) })),
-      })),
-    }))
-    .filter((cat) => cat.items.length > 0);
+  const resto = restoRes.data;
+  const restaurant: Restaurant = {
+    name: resto?.name ?? null,
+    address: resto?.address ?? null,
+    phone: resto?.phone ?? null,
+    tagline: (resto?.theme_config as { tagline?: string } | null)?.tagline ?? null,
+  };
 
   return {
     titreCarte: menuRes.data.title as string,
-    restaurant: (restoRes.data ?? { name: null, address: null, phone: null }) as Restaurant,
-    categories,
+    restaurant,
+    categories: toCarteCategories((catsRes.data ?? []) as RawCategory[]),
   };
-}
+});
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { shortCode } = await params;
@@ -77,11 +66,5 @@ export default async function PageCartePublique({ params }: PageProps) {
 
   if (!carte) notFound();
 
-  return (
-    <CarteBrowser
-      titreCarte={carte.titreCarte}
-      restaurant={carte.restaurant}
-      categories={carte.categories}
-    />
-  );
+  return <CarteBrowser titreCarte={carte.titreCarte} restaurant={carte.restaurant} categories={carte.categories} />;
 }

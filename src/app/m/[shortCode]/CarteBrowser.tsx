@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import type { Article, Categorie, Restaurant, Variante } from "./types";
+import { prixFr } from "@/lib/format";
 
 /* ------------------------------------------------------------------ */
 /*  Utilitaires                                                        */
@@ -33,7 +34,6 @@ const norm = (s: string) =>
 /** Un format sans nom réel : on affiche le prix seul, sans contenance. */
 const formatMuet = (label: string) => label === "" || norm(label) === "standard";
 
-const prixFr = (n: number) => `${n.toFixed(2).replace(".", ",")} €`;
 
 /**
  * Certaines descriptions ne font que répéter la contenance ("33cl" pour un
@@ -164,7 +164,7 @@ export function CarteBrowser({
       <header className="nox-hero">
         {restaurant.address && <p className="nox-eyebrow">{restaurant.address}</p>}
         <h1 className="nox-enseigne">{restaurant.name ?? "Notre carte"}</h1>
-        <p className="nox-baseline">Pub · Lounge · Bar</p>
+        {restaurant.tagline && <p className="nox-baseline">{restaurant.tagline}</p>}
         <div className="nox-titre-carte">
           <span className="nox-trait" aria-hidden="true" />
           <h2>{titreCarte}</h2>

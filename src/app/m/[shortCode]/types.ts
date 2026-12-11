@@ -23,4 +23,6 @@ export type Restaurant = {
   name: string | null;
   address: string | null;
   phone: string | null;
+  /** Signature affichée sous l'enseigne (ex. « Bar lounge · Tapas · Brunch »). */
+  tagline?: string | null;
 };

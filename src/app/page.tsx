@@ -1,166 +1,242 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { ScrollReveal } from "@/components/animations/scroll-reveal";
-import { QrCode, Smartphone, Zap, BarChart3, ArrowRight, CheckCircle2, BookOpen, Palette } from "lucide-react";
+import { ArrowRight, MapPin, Phone, UserRound } from "lucide-react";
+import { carteFontClasses } from "@/lib/carte-fonts";
+import { chargerVitrine, decouperAdresse, lienItineraire, lienTelephone, telephoneAffiche } from "@/lib/vitrine";
+import { REVEILLON, reveillonVisible } from "@/lib/evenement";
+import { prixAffiche } from "@/lib/format";
+import { LogoNox } from "@/components/vitrine/Logo";
+import { Decompte } from "@/components/vitrine/Decompte";
+import "./vitrine.css";
 
-export default function LandingPage() {
+// Les informations viennent de l'admin : rafraîchies sans redéploiement.
+export const revalidate = 60;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const v = await chargerVitrine();
+  const { ville } = decouperAdresse(v.adresse);
+  return {
+    title: `${v.nom} — ${v.signature}${ville ? ` à ${ville}` : ""}`,
+    description: `${v.nom}, ${v.signature.toLowerCase()}. ${v.adresse}. Consultez la carte et réservez vos soirées.`,
+  };
+}
+
+export default async function Vitrine() {
+  const v = await chargerVitrine();
+  const { rue, ville, codeVille } = decouperAdresse(v.adresse);
+  const avecReveillon = reveillonVisible();
+  const { date } = REVEILLON;
+
   return (
-    <main className="min-h-screen bg-white text-slate-900 antialiased overflow-x-hidden">
-
-      {/* ======================== NAVIGATION ======================== */}
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-xl border-b border-slate-100">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-xl bg-[#1062FE] flex items-center justify-center shadow-md shadow-blue-500/20">
-              <span className="text-white font-extrabold text-xs">RQ</span>
-            </div>
-            <span className="text-lg font-extrabold">Resto<span className="text-[#1062FE]">QR</span></span>
+    <div className={`vt ${carteFontClasses}`}>
+      {/* =============================== HÉROS =============================== */}
+      <header className="vt-heros">
+        <nav className="mx-auto flex h-20 max-w-6xl items-center justify-between px-5 sm:px-8" aria-label="Navigation principale">
+          <Link href="/" className="text-2xl" aria-label={`${v.nom}, accueil`}>
+            <LogoNox nom={v.nom} />
           </Link>
-          <div className="flex items-center gap-4">
-            <Link href="/login" className="text-sm font-semibold text-slate-600 hover:text-[#1062FE] transition-colors hidden sm:block">
-              Connexion
+          <div className="flex items-center gap-4 sm:gap-7">
+            {v.carte && (
+              <a href="#carte" className="vt-nav-lien hidden sm:block">
+                La carte
+              </a>
+            )}
+            <a href="#venir" className="vt-nav-lien hidden sm:block">
+              Nous trouver
+            </a>
+            <Link href="/login" className="vt-nav-lien inline-flex items-center gap-2" aria-label="Espace gérant">
+              <UserRound className="size-[18px]" aria-hidden="true" />
+              <span className="hidden md:inline">Espace gérant</span>
             </Link>
-            <Link href="/login" className="h-10 px-5 bg-[#1062FE] text-white text-sm font-bold rounded-xl flex items-center gap-2 hover:bg-blue-700 transition-colors shadow-md shadow-blue-500/20 active:scale-[0.98]">
-              Commencer
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
-      </nav>
-
-      {/* ======================== HERO ======================== */}
-      <section className="relative pt-32 pb-24 px-6 overflow-hidden">
-        {/* Background Effects */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[600px] bg-gradient-to-b from-[#1062FE]/8 via-blue-100/20 to-transparent rounded-full blur-3xl pointer-events-none" />
-        
-        <div className="relative z-10 max-w-4xl mx-auto text-center">
-          <ScrollReveal>
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-50 border border-blue-100 text-sm font-semibold text-[#1062FE] mb-8">
-              <Zap className="w-4 h-4" /> La carte digitale nouvelle génération
-            </div>
-          </ScrollReveal>
-
-          <ScrollReveal delay={100}>
-            <h1 className="text-5xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.1] mb-8">
-              Votre carte en ligne,
-              <br />
-              <span className="bg-gradient-to-r from-[#1062FE] to-indigo-500 bg-clip-text text-transparent">
-                prête en 5 minutes.
-              </span>
-            </h1>
-          </ScrollReveal>
-
-          <ScrollReveal delay={200}>
-            <p className="text-lg sm:text-xl text-slate-500 font-medium max-w-2xl mx-auto mb-10 leading-relaxed">
-              Créez une carte de menu digitale élégante, générez un QR Code,
-              et offrez à vos clients une expérience de consultation <strong className="text-slate-700">rapide et sans contact</strong>.
-            </p>
-          </ScrollReveal>
-
-          <ScrollReveal delay={300}>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Link href="/login" className="h-14 px-8 bg-[#1062FE] text-white font-bold rounded-2xl flex items-center gap-2 hover:bg-blue-700 transition-all shadow-xl shadow-blue-500/25 active:scale-[0.98] text-base">
-                Créer ma carte gratuitement
-                <ArrowRight className="w-5 h-5" />
+            {avecReveillon && (
+              <Link href={REVEILLON.lien} className="vt-bouton vt-bouton--contour vt-bouton--petit">
+                Réveillon
               </Link>
-              <a href="#how-it-works" className="h-14 px-8 bg-slate-100 text-slate-700 font-bold rounded-2xl flex items-center gap-2 hover:bg-slate-200 transition-all text-base">
-                Comment ça marche ?
+            )}
+          </div>
+        </nav>
+
+        <div className="mx-auto max-w-3xl px-5 pb-20 pt-14 text-center sm:px-8 sm:pb-28 sm:pt-20">
+          {ville && (
+            <p className="vt-traits vt-entree text-sm text-[var(--fumee)]" style={{ "--i": 0 } as React.CSSProperties}>
+              {ville}
+            </p>
+          )}
+          <h1 className="vt-entree mt-6" style={{ "--i": 1 } as React.CSSProperties}>
+            <LogoNox nom={v.nom} className="vt-enseigne" />
+          </h1>
+          <p className="vt-baseline vt-entree mt-6 uppercase" style={{ "--i": 2 } as React.CSSProperties}>
+            {v.signature}
+          </p>
+
+          <nav className="mx-auto mt-14 max-w-xl text-left sm:mt-16" aria-label="Accès rapides">
+            {avecReveillon && (
+              <Link href={REVEILLON.lien} className="vt-ligne vt-entree" style={{ "--i": 3 } as React.CSSProperties}>
+                <span className="vt-ligne__nom">
+                  {REVEILLON.theme}, le {date.jour} {date.mois}
+                </span>
+                <span className="vt-ligne__filet" aria-hidden="true" />
+                <span className="vt-ligne__action">
+                  Réserver <ArrowRight className="size-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+            )}
+            {v.carte && (
+              <a href={v.carte.url} className="vt-ligne vt-entree" style={{ "--i": 4 } as React.CSSProperties}>
+                <span className="vt-ligne__nom">La carte des boissons</span>
+                <span className="vt-ligne__filet" aria-hidden="true" />
+                <span className="vt-ligne__action">
+                  Consulter <ArrowRight className="size-3.5" aria-hidden="true" />
+                </span>
+              </a>
+            )}
+            <a
+              href={lienItineraire(v.adresse)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="vt-ligne vt-entree"
+              style={{ "--i": 5 } as React.CSSProperties}
+            >
+              <span className="vt-ligne__nom">{rue}</span>
+              <span className="vt-ligne__filet" aria-hidden="true" />
+              <span className="vt-ligne__action">
+                Itinéraire <ArrowRight className="size-3.5" aria-hidden="true" />
+              </span>
+            </a>
+          </nav>
+        </div>
+      </header>
+
+      <main>
+        {/* ============================= RÉVEILLON ============================= */}
+        {avecReveillon && (
+          <section id="reveillon" aria-labelledby="titre-reveillon" className="border-t border-[var(--filet-or)]">
+            <div className="mx-auto grid max-w-6xl gap-14 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:gap-20">
+              <div>
+                <p className="text-sm font-medium text-[var(--or)]">
+                  {date.jourSemaine} {date.jour} {date.mois} {date.annee}
+                </p>
+                <h2 id="titre-reveillon" className="vt-display vt-or vt-titre-evenement mt-4 font-semibold">
+                  {REVEILLON.titre}
+                </h2>
+                <p className="vt-display mt-4 text-2xl italic text-[var(--ivoire)] sm:text-[1.75rem]">
+                  {REVEILLON.theme}, en {REVEILLON.dressCode.toLowerCase()}
+                </p>
+                <p className="mt-6 max-w-lg text-[1.0625rem] font-light leading-relaxed text-[var(--fumee)]">
+                  {REVEILLON.accroche}
+                </p>
+
+                <ol className="vt-programme mt-12" aria-label="Programme de la soirée">
+                  {REVEILLON.programme.map((etape) => (
+                    <li key={etape.heure} data-temps-fort={etape.heure === "Minuit"}>
+                      <p className="vt-display text-lg text-[var(--or-clair)]">{etape.heure}</p>
+                      <p className="mt-0.5 text-[0.9375rem] text-[var(--ivoire)]">{etape.titre}</p>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              {/* ---- Billet : tarifs + réservation ---- */}
+              <div className="vt-billet self-start">
+                <div className="vt-billet__talon px-7 pb-6 pt-7">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <p className="vt-display text-xl font-semibold">Billetterie</p>
+                    <Decompte cible={REVEILLON.minuit} className="text-sm text-[var(--taupe)]" />
+                  </div>
+                  <p className="mt-1 text-sm text-[var(--taupe)]">{REVEILLON.inclus}.</p>
+                </div>
+
+                <div className="px-7 pb-7 pt-8">
+                  <ul className="space-y-5">
+                    {REVEILLON.tarifs.map((t) => (
+                      <li key={t.nom} className={t.enLigne ? "" : "opacity-60"}>
+                        <div className="vt-tarif">
+                          <span className="vt-tarif__nom">{t.nom}</span>
+                          <span className="vt-tarif__filet" aria-hidden="true" />
+                          <span className="vt-tarif__prix">{prixAffiche(t.prix)}</span>
+                        </div>
+                        {(t.detail || !t.enLigne) && (
+                          <p className="vt-tarif__detail">{t.detail ?? "Le soir même, à l'entrée."}</p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+
+                  <Link href={REVEILLON.lien} className="vt-bouton vt-bouton--noir mt-8 w-full">
+                    Réserver mon billet <ArrowRight className="size-4" aria-hidden="true" />
+                  </Link>
+                  <p className="mt-4 text-center text-[0.8125rem] leading-relaxed text-[var(--taupe)]">
+                    Votre billet vous est envoyé par email, avec un QR code à présenter à l&apos;entrée.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* ============================== LA CARTE ============================== */}
+        {v.carte && (
+          <section id="carte" aria-labelledby="titre-carte" className="vt-sable">
+            <div className="mx-auto grid max-w-6xl gap-12 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-20">
+              <div>
+                <h2 id="titre-carte" className="vt-display text-4xl font-medium sm:text-5xl">
+                  La carte
+                </h2>
+                <p className="mt-5 text-[1.0625rem] font-light leading-relaxed text-[var(--taupe)]">
+                  {`${v.carte.nbArticles} références en ${v.carte.categories.length} catégories, avec leurs prix. `}
+                  C&apos;est la même carte que celle des QR codes posés sur les tables, toujours à jour.
+                </p>
+                <a href={v.carte.url} className="vt-bouton vt-bouton--noir mt-8">
+                  Ouvrir la carte <ArrowRight className="size-4" aria-hidden="true" />
+                </a>
+              </div>
+
+              <nav aria-label="Catégories de la carte">
+                {v.carte.categories.map((c) => (
+                  <a key={c.id} href={v.carte!.url} className="vt-ligne">
+                    <span className="vt-ligne__nom">{c.nom}</span>
+                    <span className="vt-ligne__filet" aria-hidden="true" />
+                    <span className="vt-ligne__action">{c.nbArticles}</span>
+                  </a>
+                ))}
+              </nav>
+            </div>
+          </section>
+        )}
+
+        {/* ============================ NOUS TROUVER ============================ */}
+        <section id="venir" aria-labelledby="titre-venir" className="border-b border-[var(--filet-or)]">
+          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-8 sm:py-24 md:grid-cols-2 md:items-end">
+            <div>
+              <h2 id="titre-venir" className="text-sm font-medium text-[var(--or)]">
+                Nous trouver
+              </h2>
+              <address className="vt-display mt-4 text-3xl not-italic leading-tight sm:text-4xl">
+                <span className="block">{rue}</span>
+                {codeVille && <span className="block">{codeVille}</span>}
+              </address>
+            </div>
+            <div className="flex flex-wrap gap-3 md:justify-end">
+              <a href={lienItineraire(v.adresse)} target="_blank" rel="noopener noreferrer" className="vt-bouton vt-bouton--contour">
+                <MapPin className="size-4" aria-hidden="true" /> Itinéraire
+              </a>
+              <a href={lienTelephone(v.telephone)} className="vt-bouton vt-bouton--contour">
+                <Phone className="size-4" aria-hidden="true" /> {telephoneAffiche(v.telephone)}
               </a>
             </div>
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* ======================== FEATURES ======================== */}
-      <section className="py-24 px-6 bg-slate-50/50">
-        <div className="max-w-6xl mx-auto">
-          <ScrollReveal>
-            <div className="text-center mb-16">
-              <h2 className="text-3xl sm:text-4xl font-extrabold mb-4">Tout ce qu'il faut. <span className="text-[#1062FE]">Rien de trop.</span></h2>
-              <p className="text-lg text-slate-500 font-medium max-w-xl mx-auto">Des outils simples et puissants pour gérer votre carte comme un pro.</p>
-            </div>
-          </ScrollReveal>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[
-              { icon: QrCode, title: "QR Code instantané", desc: "Générez des QR codes personnalisés en un clic. Nommez-les, téléchargez-les et imprimez-les." },
-              { icon: BookOpen, title: "Multi-cartes", desc: "Carte du Jour, Happy Hour, Brunch — créez autant de cartes que nécessaire." },
-              { icon: Smartphone, title: "Mobile-first", desc: "Vos clients scannent et consultent votre carte sur leur téléphone en moins de 2 secondes." },
-              { icon: Palette, title: "Design Premium", desc: "Interface élégante, mode nuit, animations fluides. Votre carte fait honneur à votre établissement." },
-            ].map((feature, i) => (
-              <ScrollReveal key={feature.title} delay={i * 100}>
-                <div className="p-6 rounded-2xl bg-white border border-slate-200 hover:border-[#1062FE]/20 hover:shadow-lg hover:shadow-blue-500/5 transition-all h-full">
-                  <div className="h-12 w-12 rounded-xl bg-blue-50 flex items-center justify-center mb-5">
-                    <feature.icon className="h-6 w-6 text-[#1062FE]" />
-                  </div>
-                  <h3 className="text-lg font-bold mb-2">{feature.title}</h3>
-                  <p className="text-sm text-slate-500 font-medium leading-relaxed">{feature.desc}</p>
-                </div>
-              </ScrollReveal>
-            ))}
           </div>
+        </section>
+      </main>
+
+      <footer className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-10 text-sm text-[var(--fumee)] sm:px-8 md:flex-row md:items-center md:justify-between">
+        <div className="flex items-center gap-4">
+          <LogoNox nom={v.nom} className="text-lg" />
+          <p className="italic">L&apos;abus d&apos;alcool est dangereux pour la santé. À consommer avec modération.</p>
         </div>
-      </section>
-
-      {/* ======================== HOW IT WORKS ======================== */}
-      <section id="how-it-works" className="py-24 px-6">
-        <div className="max-w-4xl mx-auto">
-          <ScrollReveal>
-            <div className="text-center mb-16">
-              <h2 className="text-3xl sm:text-4xl font-extrabold mb-4">3 étapes. <span className="text-[#1062FE]">C'est tout.</span></h2>
-              <p className="text-lg text-slate-500 font-medium">Pas besoin d'être développeur. Pas besoin de designer.</p>
-            </div>
-          </ScrollReveal>
-
-          <div className="space-y-12">
-            {[
-              { step: "01", title: "Créez votre carte", desc: "Ajoutez vos catégories (Vins, Bières, Cocktails...) et vos plats avec leurs prix et formats. Réorganisez tout par glisser-déposer." },
-              { step: "02", title: "Générez un QR Code", desc: "Choisissez la carte à afficher, nommez votre QR code (\"Table 5\", \"Comptoir\"), et téléchargez l'image haute définition pour l'imprimer." },
-              { step: "03", title: "Vos clients scannent", desc: "Ils ouvrent la caméra de leur téléphone, scannent le QR code, et votre carte apparaît instantanément. Pas d'application à installer." },
-            ].map((item, i) => (
-              <ScrollReveal key={item.step} delay={i * 150}>
-                <div className="flex gap-6 items-start">
-                  <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-[#1062FE] to-indigo-600 flex items-center justify-center shrink-0 shadow-lg shadow-blue-500/20">
-                    <span className="text-white font-extrabold text-lg">{item.step}</span>
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-bold mb-2">{item.title}</h3>
-                    <p className="text-slate-500 font-medium leading-relaxed">{item.desc}</p>
-                  </div>
-                </div>
-              </ScrollReveal>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ======================== CTA ======================== */}
-      <section className="py-24 px-6">
-        <ScrollReveal>
-          <div className="max-w-3xl mx-auto text-center rounded-[2rem] bg-gradient-to-br from-[#1062FE] to-indigo-600 p-12 sm:p-16 shadow-2xl shadow-blue-500/20">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-white mb-4">Prêt à moderniser votre carte ?</h2>
-            <p className="text-blue-100 font-medium text-lg mb-8 max-w-lg mx-auto">
-              Rejoignez les restaurateurs qui offrent une expérience digitale premium à leurs clients.
-            </p>
-            <Link href="/login" className="inline-flex items-center gap-2 h-14 px-8 bg-white text-[#1062FE] font-bold rounded-2xl hover:bg-blue-50 transition-all text-base shadow-lg active:scale-[0.98]">
-              Commencer gratuitement
-              <ArrowRight className="w-5 h-5" />
-            </Link>
-          </div>
-        </ScrollReveal>
-      </section>
-
-      {/* ======================== FOOTER ======================== */}
-      <footer className="border-t border-slate-100 py-10 px-6">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="h-7 w-7 rounded-lg bg-[#1062FE] flex items-center justify-center">
-              <span className="text-white font-extrabold text-[10px]">RQ</span>
-            </div>
-            <span className="text-sm font-bold text-slate-400">RestoQR © {new Date().getFullYear()}</span>
-          </div>
-          <p className="text-xs font-medium text-slate-400">Conçu avec ❤️ pour les restaurateurs</p>
-        </div>
+        <Link href="/login" className="vt-nav-lien text-[0.8125rem]">
+          Espace gérant
+        </Link>
       </footer>
-    </main>
+    </div>
   );
 }

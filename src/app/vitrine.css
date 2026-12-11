@@ -1,0 +1,433 @@
+/* ==========================================================================
+   Vitrine publique du NOX (page d'accueil + billetterie).
+   Portée : tout est préfixé .vt / .vt-*, rien ne fuit vers l'admin.
+
+   Direction « Noir & Or », reprise de l'affiche officielle du NOX :
+   noir profond, or travaillé, ivoire. Jost (géométrique, proche du logo)
+   pour l'enseigne et l'interface ; Bodoni Moda pour les titres et les prix,
+   comme sur la carte. La section « carte » reprend l'identité sable de la
+   carte publique : on y voit un avant-goût fidèle de ce qu'on va ouvrir.
+   ========================================================================== */
+
+.vt {
+  --noir: #0c0a08;
+  --noir-releve: #17130f;
+  --or: #d6a956;
+  --or-clair: #f0d491;
+  --or-profond: #9a6b24;
+  --ivoire: #f3ede1;
+  --fumee: #a69d8f;
+  --filet-or: rgba(214, 169, 86, 0.22);
+
+  /* Identité de la carte publique (section « La carte »). */
+  --sable: #f4f1ea;
+  --sable-filet: #dfd9ce;
+  --charbon: #181411;
+  --taupe: #5c544c;
+  --bronze: #78531b;
+
+  --display: var(--font-display), "Didot", Georgia, serif;
+  --body: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+
+  flex: 1;
+  background: var(--noir);
+  color: var(--ivoire);
+  font-family: var(--body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.vt ::selection {
+  background: var(--or);
+  color: var(--noir);
+}
+
+.vt :focus-visible {
+  outline: 2px solid var(--or-clair);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.vt-display {
+  font-family: var(--display);
+}
+
+.vt-or {
+  background: linear-gradient(176deg, #f7e1a6 8%, var(--or) 48%, var(--or-profond) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ------------------------------ Navigation ------------------------------- */
+
+.vt-nav-lien {
+  font-size: 0.875rem;
+  color: var(--fumee);
+  transition: color 180ms ease;
+}
+
+.vt-nav-lien:hover {
+  color: var(--ivoire);
+}
+
+.vt-bouton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.875rem;
+  padding: 0 1.375rem;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease, transform 200ms ease;
+}
+
+.vt-bouton:active {
+  transform: scale(0.98);
+}
+
+.vt-bouton--or {
+  background: linear-gradient(180deg, var(--or-clair), var(--or));
+  color: var(--noir);
+  box-shadow: 0 10px 30px -12px rgba(214, 169, 86, 0.6);
+}
+
+.vt-bouton--or:hover {
+  background: var(--or-clair);
+}
+
+.vt-bouton--contour {
+  border: 1px solid var(--filet-or);
+  color: var(--ivoire);
+}
+
+.vt-bouton--contour:hover {
+  border-color: var(--or);
+  color: var(--or-clair);
+}
+
+.vt-bouton--noir {
+  background: var(--noir);
+  color: var(--ivoire);
+}
+
+.vt-bouton--noir:hover {
+  background: #2a231c;
+}
+
+.vt-bouton--petit {
+  height: 2.375rem;
+  padding: 0 1rem;
+  font-size: 0.875rem;
+}
+
+/* --------------------------------- Héros --------------------------------- */
+
+.vt-heros {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+/* Paillettes d'or : quelques points fixes, comme sur l'affiche, sans animation. */
+.vt-heros::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.55;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 22%, var(--or-clair), transparent),
+    radial-gradient(1px 1px at 27% 68%, var(--or), transparent),
+    radial-gradient(1.5px 1.5px at 41% 14%, var(--or), transparent),
+    radial-gradient(1px 1px at 58% 78%, var(--or-clair), transparent),
+    radial-gradient(2px 2px at 71% 30%, var(--or), transparent),
+    radial-gradient(1px 1px at 84% 62%, var(--or-clair), transparent),
+    radial-gradient(1.5px 1.5px at 92% 18%, var(--or), transparent),
+    radial-gradient(1px 1px at 6% 84%, var(--or), transparent),
+    radial-gradient(1px 1px at 35% 42%, var(--or-clair), transparent),
+    radial-gradient(1.5px 1.5px at 66% 52%, var(--or), transparent);
+  background-size: 640px 520px;
+}
+
+.vt-heros::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  z-index: -1;
+  width: min(900px, 120vw);
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgba(214, 169, 86, 0.16), transparent 70%);
+  pointer-events: none;
+}
+
+.vt-enseigne {
+  font-size: clamp(5rem, 22vw, 11.5rem);
+}
+
+.vt-baseline {
+  font-size: 0.6875rem;
+  letter-spacing: 0.2em;
+  color: var(--or);
+}
+
+@media (min-width: 40rem) {
+  .vt-baseline {
+    font-size: 0.75rem;
+    letter-spacing: 0.32em;
+  }
+}
+
+.vt-traits {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.875rem;
+}
+
+.vt-traits::before,
+.vt-traits::after {
+  content: "";
+  height: 1px;
+  width: 2.5rem;
+  background: linear-gradient(to right, transparent, var(--or));
+}
+
+.vt-traits::after {
+  background: linear-gradient(to left, transparent, var(--or));
+}
+
+/* Entrée orchestrée unique : l'enseigne, puis les lignes, l'une après l'autre. */
+.vt-entree {
+  opacity: 0;
+  animation: vt-apparition 900ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  animation-delay: calc(var(--i, 0) * 110ms + 120ms);
+}
+
+@keyframes vt-apparition {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* --------------------- Lignes à filet (signature carte) ------------------ */
+
+.vt-ligne {
+  display: flex;
+  align-items: baseline;
+  gap: 0.875rem;
+  padding: 1.05rem 0.25rem;
+  border-top: 1px solid var(--filet-or);
+  color: inherit;
+}
+
+.vt-ligne:last-child {
+  border-bottom: 1px solid var(--filet-or);
+}
+
+.vt-ligne__nom {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-family: var(--display);
+  font-size: clamp(1.0625rem, 2.6vw, 1.3125rem);
+  line-height: 1.3;
+  transition: color 200ms ease;
+}
+
+.vt-ligne__filet {
+  flex: 1 0 1.25rem;
+  height: 0;
+  border-bottom: 1px dotted rgba(214, 169, 86, 0.45);
+  transform: translateY(-0.25em);
+}
+
+.vt-ligne__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
+  color: var(--or);
+  white-space: nowrap;
+}
+
+.vt-ligne__action svg {
+  transition: transform 200ms ease;
+}
+
+a.vt-ligne:hover .vt-ligne__nom {
+  color: var(--or-clair);
+}
+
+a.vt-ligne:hover .vt-ligne__action svg {
+  transform: translateX(3px);
+}
+
+/* ------------------------------- Réveillon ------------------------------- */
+
+.vt-titre-evenement {
+  font-size: clamp(3rem, 9vw, 5.75rem);
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+}
+
+.vt-programme {
+  position: relative;
+  display: grid;
+  gap: 1.375rem;
+  padding-left: 1.5rem;
+}
+
+.vt-programme::before {
+  content: "";
+  position: absolute;
+  left: 0.3125rem;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  width: 1px;
+  background: linear-gradient(to bottom, var(--or), var(--filet-or));
+}
+
+.vt-programme li {
+  position: relative;
+}
+
+.vt-programme li::before {
+  content: "";
+  position: absolute;
+  left: -1.5rem;
+  top: 0.45rem;
+  width: 0.6875rem;
+  height: 0.6875rem;
+  border-radius: 50%;
+  border: 1px solid var(--or);
+  background: var(--noir);
+}
+
+.vt-programme li[data-temps-fort="true"]::before {
+  background: var(--or);
+  box-shadow: 0 0 12px rgba(214, 169, 86, 0.7);
+}
+
+/* Billet : papier ivoire, talon détachable (pointillés + encoches). */
+.vt-billet {
+  --encoche: 1.375rem;
+  position: relative;
+  background: var(--ivoire);
+  color: var(--charbon);
+  border-radius: 1.25rem;
+  box-shadow: 0 40px 80px -40px rgba(214, 169, 86, 0.45), 0 0 0 1px rgba(214, 169, 86, 0.35);
+}
+
+.vt-billet__talon {
+  position: relative;
+  border-bottom: 2px dashed rgba(154, 107, 36, 0.35);
+}
+
+.vt-billet__talon::before,
+.vt-billet__talon::after {
+  content: "";
+  position: absolute;
+  bottom: calc(var(--encoche) / -2 - 1px);
+  width: var(--encoche);
+  height: var(--encoche);
+  border-radius: 50%;
+  background: var(--noir);
+}
+
+.vt-billet__talon::before {
+  left: calc(var(--encoche) / -2);
+}
+
+.vt-billet__talon::after {
+  right: calc(var(--encoche) / -2);
+}
+
+.vt-tarif {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+}
+
+.vt-tarif__nom {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 500;
+  font-size: 0.9375rem;
+}
+
+.vt-tarif__filet {
+  flex: 1 0 1rem;
+  height: 0;
+  border-bottom: 1px dotted rgba(148, 107, 45, 0.45);
+  transform: translateY(-0.2em);
+}
+
+.vt-tarif__prix {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.375rem;
+  color: var(--bronze);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.vt-tarif__detail {
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--taupe);
+}
+
+.vt-decompte {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------- La carte (sable) ---------------------------- */
+
+.vt-sable {
+  background: var(--sable);
+  color: var(--charbon);
+}
+
+.vt-sable .vt-ligne {
+  border-color: var(--sable-filet);
+}
+
+.vt-sable .vt-ligne__filet {
+  border-color: rgba(148, 107, 45, 0.4);
+}
+
+.vt-sable .vt-ligne__action {
+  color: var(--taupe);
+  font-family: var(--display);
+  font-size: 0.9375rem;
+  letter-spacing: 0;
+}
+
+.vt-sable a.vt-ligne:hover .vt-ligne__nom {
+  color: var(--bronze);
+}
+
+/* ---------------------------- Confort & a11y ----------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .vt-entree {
+    opacity: 1;
+    animation: none;
+  }
+  .vt *,
+  .vt *::before,
+  .vt *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

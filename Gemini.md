@@ -55,16 +55,21 @@ L'application repose sur un style **Modern SaaS Premium** avec des règles stric
   - Noms des plats / catégories : `font-semibold` (600)
   - Titres de section / Prix totaux : `font-bold` (700) ou `font-extrabold` (800)
 
-### B. Couleurs
-- **Bleu Signature** : `#1062FE` (Boutons actifs, validation QR, ajouts).
-- **Fond de Navigation Admin** : `#E0EFFF` (Bleu glacier).
-- **Gradients** : `bg-gradient-to-r from-blue-50 to-indigo-50/50` (Bannières et stats).
-- **Neutres** : `slate-950` (Boutons critiques), `slate-800/700` (Textes), `slate-500/600` (Descriptions), `slate-400` (Indisponible), `slate-100` (Bordures).
+### B. Couleurs — thème « Noir & Or » (déc. 2026, repris de l'affiche officielle du NOX)
+- **Or (accent)** : token `primary` = `#8f6320` (texte, icônes, liens ; AA sur blanc), `or` = `#d6a956`, `or-clair` = `#f0d491`. Bouton principal : dégradé `or-clair → or`, texte `noir`.
+- **Noir** : token `noir` = `#0c0a08` (barre latérale admin, bouton `dark`, panneau de connexion).
+- **Ivoire** : fond console `mist` = `#f7f4ee`, bordures `line` = `#ebe4d8`, pastilles `glacier` = champagne `#f3e9d4` (noms historiques conservés, valeurs changées).
+- **Neutres** : les classes `slate-*` sont redéfinies sur la gamme chaude `stone` dans `globals.css` — continuer à écrire `slate-*`.
+- **Logo** : composant `LogoNox` (`src/components/vitrine/Logo.tsx`), capitales Jost, le O en anneau d'or (`.logo-nox` dans `globals.css`). Plus de « RestoQR ».
 
 ### C. Géométrie, Bordures & Animations
 - **Cartes** : `rounded-[1.5rem]` avec bordures subtiles (`border-slate-100` ou `border-blue-100/60`). **Toujours utiliser `overflow-hidden` et spécifier les arrondis sur les enfants** pour éviter les bugs de clipping sur mobile.
 - **Hover/Active** : `transition-all duration-300 ease-out`. Élévation douce au survol (`hover:scale-[1.02]`, `hover:shadow-md`). Effet tactile d'enfoncement (`active:scale-[0.99]`).
 - **Animations d'entrée** : Utiliser un composant `ScrollReveal` avec délai en cascade (`Staggered`) pour l'apparition des plats sur la carte.
+
+> **Vitrine publique** (`/` et `/billetterie`) : Noir & Or, enseigne NOX, Bodoni Moda (titres, prix) + Jost. Styles dans `src/app/vitrine.css` (préfixe `.vt`). Données lues en base (`src/lib/vitrine.ts`), événement dans `src/lib/evenement.ts` (provisoire, avant la table billetterie). Lien « Espace gérant » → `/login`.
+>
+> **Mise à jour déc. 2026 — identités assumées** : les règles ci-dessus s'appliquent à la **console restaurateur**. La **carte publique** (`/m/[shortCode]`) a sa propre direction « étiquette de spiritueux » : Bodoni Moda + Jost, fond sable `#f4f1ea`, laiton `#946b2d`, liste à filets de prix (pas de grille 2 colonnes). Styles isolés dans `src/app/carte.css` (préfixe `.nox`), polices dans `src/lib/carte-fonts.ts`.
 
 ### D. Expérience Mobile (Côté Client)
 - **100% Read-Only (Consultation pure)** : Le client ne fait que scanner et consulter. Aucune prise de commande ou création de compte.
@@ -83,3 +88,75 @@ L'application repose sur un style **Modern SaaS Premium** avec des règles stric
 3. Développement du Dashboard Restaurateur (CRUD complet pour les Menus, Catégories, Articles et Variantes).
 4. Développement de la Web-App Client (Le rendu du menu côté mobile).
 5. Module de génération de QR Codes pointant vers l'URL dynamique du menu.
+6. Module Billetterie Événementielle (ex: Réveillon 2027) avec paiement en ligne France & contrôle QR à l'entrée.
+
+---
+
+## 🎟️ 7. Module Billetterie Événementielle (Spécification & Revue Sécurité)
+
+> **Note pour Claude / Revue Sécurité** : Cette section consigne l'analyse métier, l'architecture technique, les moyens de paiement en France et les exigences de sécurité pour la future section Billetterie. Merci d'auditer particulièrement la partie sécurité (concurrence Early Bird, webhooks, anti-fraude QR, RGPD/RLS).
+
+### A. Cas d'usage initial : « Réveillon 2027 — Le Bal Masqué (Noir & Or) »
+- **Établissement** : NOX (Bar Lounge · Tapas · Braséro · Brunch) — 24 Rue des Essards, 71000 Mâcon (`06 79 71 34 46`).
+- **Date** : Jeudi 31 décembre 2026.
+- **Programme** :
+  - `20h00 – 22h30` : Apéro dînatoire & ambiance lounge
+  - `Minuit` : Décompte de minuit
+  - `23h00 – à l'aube` : Mix **DJ FRECH**
+- **Formules & Tarifs** (tous incluent *1 consommation + 1 apéro dînatoire*) :
+  1. **Prévente Early Bird** : `25 €` (quota strict limité aux **50 premières places**)
+  2. **Tarif Normal** : `35 €` (prévente en ligne)
+  3. **Sur Place** : `40 €` (affiché à titre informatif sur la page événement, non vendu en ligne par défaut)
+  4. **Table VIP** : `180 €` (4 personnes + 1 bouteille au choix, hors Ruinart et Chivas 18 ans — quota de tables limité)
+
+### B. Parcours Utilisateur (End-to-End)
+1. **Page Événement Publique** (ex: `/events/[slug]` ou lien depuis la carte `/m/[shortCode]`) :
+   - Présentation de l'affiche, du programme, des conditions et des jauges en temps réel (ex: places Early Bird restantes).
+2. **Sélection & Coordonnées** :
+   - Choix de la formule et quantité + saisie acheteur (`Nom`, `Prénom`, `Email`, `Téléphone`).
+3. **Verrouillage temporaire du stock** :
+   - Création d'une commande `pending` avec expiration (`TTL` 10–15 min) via transaction atomique PostgreSQL pour éviter la survente (critique sur les 50 places Early Bird).
+4. **Paiement en ligne (France)** :
+   - Intégration **Stripe Checkout** (ou Stripe Payment Element) en `EUR`.
+   - **Moyens de paiement à activer pour la France** :
+     - **Cartes Bancaires (CB / Visa / Mastercard)** avec authentification forte **3D Secure 2 (DSP2 / SCA)**.
+     - **Apple Pay** & **Google Pay** (prioritaires sur mobile après scan QR / réseaux sociaux).
+     - **Link (Stripe)** et éventuellement **PayPal** (en option).
+5. **Confirmation & Émission des Billets** :
+   - Validation **exclusivement** par Webhook Stripe (`checkout.session.completed`) côté serveur.
+   - Génération des billets individuels (`tickets`) avec QR Code unique signé.
+   - Envoi automatique par email (Resend / Brevo) avec récapitulatif + QR Code affichable sur smartphone.
+6. **Contrôle d'accès le jour J (`/scanner`)** :
+   - Interface admin protégée utilisant la caméra mobile.
+   - Validation instantanée en base (`valid` → `used`) avec affichage : **Valide** (nom + formule), **Déjà scanné** (avec heure du 1er scan), ou **Invalide**.
+
+### C. Modèle de Données (Extension Supabase / PostgreSQL)
+- **`events`** : `id`, `restaurant_id`, `slug`, `title`, `subtitle`, `event_date`, `description`, `poster_url`, `schedule_jsonb`, `is_published`.
+- **`ticket_tiers`** : `id`, `event_id`, `name`, `description`, `price_cents`, `currency` (`'eur'`), `max_quantity`, `sold_quantity`, `reserved_quantity`, `is_online`, `sort_order`.
+- **`orders`** : `id`, `event_id`, `customer_name`, `customer_email`, `customer_phone`, `total_cents`, `status` (`pending` | `paid` | `expired` | `refunded` | `cancelled`), `stripe_session_id`, `stripe_payment_intent_id`, `expires_at`, `created_at`.
+- **`order_items`** : `id`, `order_id`, `tier_id`, `quantity`, `unit_price_cents`.
+- **`tickets`** : `id`, `order_id`, `tier_id`, `ticket_code` (UUIDv4), `qr_signature` (HMAC), `holder_name`, `status` (`valid` | `used` | `cancelled`), `checked_in_at`, `checked_in_by`.
+
+### D. Exigences & Points d'Audit Sécurité (À valider par Claude)
+1. **Zéro confiance côté client (Intégrité des prix)** : Le montant facturé à Stripe est calculé **uniquement côté serveur** à partir de `ticket_tiers.price_cents`. Aucun prix envoyé par le navigateur n'est accepté.
+2. **Authenticité & Idempotence des Webhooks** : Vérification obligatoire de l'en-tête `stripe-signature` via `stripe.webhooks.constructEvent` avec le `STRIPE_WEBHOOK_SECRET`. Le traitement doit être idempotent (ne pas émettre de doublons de billets si Stripe réessaie l'appel).
+3. **Gestion de la concurrence (Anti-survente)** : La réservation des places (notamment les 50 Early Bird) doit passer par une **RPC PostgreSQL atomique** (`SELECT ... FOR UPDATE`) vérifiant `sold_quantity + reserved_quantity + qty <= max_quantity`. Un cron/nettoyage libère les commandes `pending` expirées.
+4. **Non-prédictibilité & Anti-falsification des QR Codes** : Les billets ne doivent jamais utiliser d'ID séquentiel (`1, 2, 3`). Le QR code contient un identifiant aléatoire (`UUIDv4`) associé à une **signature HMAC-SHA256** (`SECRET_KEY` serveur) vérifiée avant toute interrogation/validation.
+5. **Anti-rejeu au scan (Check-in atomique)** : La validation à l'entrée doit exécuter une requête atomique : `UPDATE tickets SET status = 'used', checked_in_at = now() WHERE ticket_code = $1 AND status = 'valid' RETURNING *`. Si `0` ligne est retournée, le billet est soit inexistant soit déjà utilisé (empêche deux entrées simultanées avec une capture d'écran).
+6. **Protection des données personnelles (RLS & RGPD France)** : `orders` et `tickets` contiennent des PII (`nom`, `email`, `téléphone`). RLS strict : **aucun accès `SELECT` anonyme** sur ces tables. L'accès aux billets côté client passe par une route serveur sécurisée (token de commande non devinable) et le `/scanner` exige une session admin/staff authentifiée et autorisée pour l'établissement.
+7. **Rate Limiting & Anti-DoS sur le stock** : Limiter la création de commandes `pending` par IP/email pour empêcher un attaquant de bloquer artificiellement les 50 places Early Bird sans payer.
+8. **Conformité France** : Respect DSP2 / SCA (géré nativement par Stripe), mentions légales & CGV billetterie (remboursement, droit de rétractation non applicable aux loisirs datés selon l'art. L221-28 du Code de la consommation), et taux de TVA adaptés à valider avec l'expert-comptable.
+
+
+---
+
+## 🔐 8. Sécurité & conventions de code (état au 11/12/2026)
+
+- **Appartenance** : un utilisateur appartient à un établissement via `profiles.restaurant_id`, et **seulement** ainsi. Toutes les policies RLS passent par `is_restaurant_member()` / `can_manage_menu()` (fonctions `SECURITY DEFINER`, migration `00007`).
+- **Colonnes verrouillées** : le navigateur ne peut pas écrire `profiles.restaurant_id`, `profiles.role`, `restaurants.user_id`. L'onboarding passe par la RPC `ensure_my_restaurant()`.
+- **Opérations atomiques (RPC)** : `save_item` (article + prix), `reorder_categories`, `duplicate_menu`. Ne pas réécrire ces flux en plusieurs requêtes côté client.
+- **Lecture publique** : uniquement les cartes `published` et les colonnes d'affichage de `restaurants` (jamais `user_id`).
+- **Secrets** : aucun identifiant dans le code ni dans git. Scripts : variables d'environnement (`scripts/seed-nox-menu.js`).
+- **Codes QR** : 8 caractères, alphabet sans ambiguïté, aléa cryptographique (`src/lib/qr.ts`).
+- **UI console** : composants dans `src/components/ui` (`Button`, `Field/Input`, `Dialog`, `useFeedback()` pour toasts et confirmations — jamais `alert()` / `window.confirm()`), `PageHeader`, `EmptyState`, `StatusBadge`. L'éditeur affiche un aperçu téléphone en direct (`CartePreview`, même composant que la carte publique).
+- **Billetterie** : nécessitera des routes serveur (`@supabase/ssr` + clé `service_role` côté serveur uniquement) — l'admin actuel est 100 % client.

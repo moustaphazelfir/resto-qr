@@ -1,147 +1,205 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { BookOpen, QrCode, Eye, ArrowRight, TrendingUp, Layers, BarChart3 } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/lib/supabase";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { ArrowUpRight, BookOpen, CircleSlash, QrCode, Settings, UtensilsCrossed } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/contexts/AuthContext";
+import { CARTE_SELECT, toCarteCategories, type RawCategory } from "@/lib/carte";
+import { buttonClasses } from "@/components/ui/button";
+import { PageSkeleton, StatusBadge } from "@/components/ui/page";
+import { CartePreview } from "@/components/admin/CartePreview";
+import type { Categorie, Restaurant } from "@/app/m/[shortCode]/types";
+
+interface MenuSummary {
+  id: string;
+  title: string;
+  status: string;
+  updated_at: string;
+  categories: { items: { is_available: boolean | null }[] }[];
+}
+
+interface DashboardData {
+  restaurant: Restaurant;
+  menus: MenuSummary[];
+  qrCount: number;
+  showcase: { title: string; categories: Categorie[] } | null;
+}
+
+function salutation() {
+  const h = new Date().getHours();
+  return h < 5 || h >= 18 ? "Bonsoir" : "Bonjour";
+}
 
 export default function DashboardPage() {
   const { profile, restaurantId } = useAuth();
-  const [restaurant, setRestaurant] = useState<any>(null);
-  const [stats, setStats] = useState({ menus: 0, categories: 0, items: 0, qrCodes: 0 });
-  const [isLoading, setIsLoading] = useState(true);
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [data, setData] = useState<DashboardData | null>(null);
 
-  useEffect(() => {
-    const fetchDashboard = async () => {
-      if (!restaurantId) {
-        setIsLoading(false);
-        return;
-      }
-      if (!hasLoadedOnce) setIsLoading(true);
+  const load = useCallback(async () => {
+    if (!restaurantId) return;
+    const [restoRes, menusRes, qrRes] = await Promise.all([
+      supabase.from("restaurants").select("name, address, phone, theme_config").eq("id", restaurantId).maybeSingle(),
+      supabase
+        .from("menus")
+        .select("id, title, status, updated_at, categories(items(is_available))")
+        .eq("restaurant_id", restaurantId)
+        .order("updated_at", { ascending: false }),
+      supabase.from("qr_codes").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurantId),
+    ]);
 
-      const { data: resto } = await supabase.from("restaurants").select("*").eq("id", restaurantId).single();
-      if (resto) setRestaurant(resto);
+    const menus = (menusRes.data ?? []) as MenuSummary[];
+    // Vitrine : la carte en ligne la plus récemment modifiée, sinon la dernière modifiée.
+    const vitrine = menus.find((m) => m.status === "published") ?? menus[0];
+    let showcase: DashboardData["showcase"] = null;
+    if (vitrine) {
+      const { data: cats } = await supabase.from("categories").select(CARTE_SELECT).eq("menu_id", vitrine.id);
+      showcase = { title: vitrine.title, categories: toCarteCategories((cats ?? []) as RawCategory[]) };
+    }
 
-      const [menuRes, qrRes] = await Promise.all([
-        supabase.from("menus").select("id, categories(id, items(id))").eq("restaurant_id", restaurantId),
-        supabase.from("qr_codes").select("id").eq("restaurant_id", restaurantId)
-      ]);
-
-      let catCount = 0, itemCount = 0;
-      if (menuRes.data) {
-        menuRes.data.forEach((m: any) => {
-          if (m.categories) {
-            catCount += m.categories.length;
-            m.categories.forEach((c: any) => { if (c.items) itemCount += c.items.length; });
-          }
-        });
-      }
-
-      setStats({
-        menus: menuRes.data?.length || 0,
-        categories: catCount,
-        items: itemCount,
-        qrCodes: qrRes.data?.length || 0
-      });
-
-      setIsLoading(false);
-      setHasLoadedOnce(true);
-    };
-    fetchDashboard();
+    const r = restoRes.data;
+    setData({
+      restaurant: {
+        name: r?.name ?? null,
+        address: r?.address ?? null,
+        phone: r?.phone ?? null,
+        tagline: (r?.theme_config as { tagline?: string } | null)?.tagline ?? null,
+      },
+      menus,
+      qrCount: qrRes.count ?? 0,
+      showcase,
+    });
   }, [restaurantId]);
 
-  if (isLoading) return (
-    <div className="flex flex-col items-center justify-center py-20">
-      <div className="h-8 w-8 rounded-full border-4 border-slate-200 border-t-[#1062FE] animate-spin mb-4"></div>
-      <div className="text-slate-500 font-medium">Chargement de votre espace...</div>
-    </div>
-  );
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- chargement initial des données
+    load();
+  }, [load]);
+
+  if (!data) return <PageSkeleton label="Chargement du tableau de bord" />;
+
+  const items = data.menus.flatMap((m) => m.categories.flatMap((c) => c.items));
+  const soldOut = items.filter((i) => i.is_available === false).length;
+  const online = data.menus.filter((m) => m.status === "published").length;
+  const firstName = (profile?.display_name ?? "").split(" ")[0];
+
+  const stats = [
+    { label: online > 1 ? "Cartes en ligne" : "Carte en ligne", value: online, total: data.menus.length, icon: BookOpen, href: "/menus" },
+    { label: "Articles", value: items.length, icon: UtensilsCrossed, href: "/menus" },
+    { label: "Épuisés", value: soldOut, icon: CircleSlash, href: "/menus", warn: soldOut > 0 },
+    { label: "QR codes", value: data.qrCount, icon: QrCode, href: "/qrcodes" },
+  ];
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500 ease-out pb-20">
-      {/* Welcome Banner */}
-      <div className="rounded-[1.5rem] bg-gradient-to-br from-[#1062FE]/5 via-blue-50 to-indigo-50/50 border border-blue-100/60 p-8">
-        <h1 className="text-3xl font-extrabold text-slate-900 mb-2">
-          Bonjour, {profile?.display_name || "Admin"} 👋
-        </h1>
-        <p className="text-slate-600 font-medium max-w-xl mb-6">
-          Bienvenue sur le tableau de bord de <span className="font-bold text-slate-900">{restaurant?.name || "votre établissement"}</span>. Voici un résumé de votre activité.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Link href="/menus">
-            <Button variant="primary">
-              <BookOpen className="w-4 h-4 mr-2" /> Gérer mes cartes
-            </Button>
+    <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="min-w-0 space-y-10">
+        <header>
+          <p className="text-[15px] font-semibold text-slate-500">
+            {salutation()}
+            {firstName && `, ${firstName}`}
+          </p>
+          <h1 className="mt-1 text-[34px] font-extrabold leading-[1.1] tracking-[-0.03em] text-slate-950 sm:text-[40px]">
+            {data.restaurant.name ?? "Votre établissement"}
+          </h1>
+          {data.restaurant.address ? (
+            <p className="mt-2 text-[15px] font-medium text-slate-500">{data.restaurant.address}</p>
+          ) : (
+            <Link href="/settings" className="mt-2 inline-flex items-center gap-1 text-[15px] font-semibold text-primary hover:underline">
+              Ajoutez votre adresse et votre téléphone
+            </Link>
+          )}
+        </header>
+
+        {/* Indicateurs : chaque tuile mène à l'écran où l'on agit dessus. */}
+        <section aria-label="Indicateurs" className="grid grid-cols-2 gap-px overflow-hidden rounded-[1.5rem] border border-line bg-line shadow-soft lg:grid-cols-4">
+          {stats.map((s) => (
+            <Link key={s.label} href={s.href} className="group bg-white p-5 transition-colors hover:bg-mist">
+              <span className="flex items-center justify-between">
+                <s.icon className={`size-[18px] ${s.warn ? "text-amber-500" : "text-slate-400"}`} />
+                <ArrowUpRight className="size-4 text-slate-300 opacity-0 transition-opacity group-hover:opacity-100" />
+              </span>
+              <span className="mt-5 block text-[32px] font-extrabold leading-none tracking-tight text-slate-950 tabular">
+                {s.value}
+                {s.total !== undefined && <span className="text-lg font-bold text-slate-300"> / {s.total}</span>}
+              </span>
+              <span className="mt-1.5 block text-[13px] font-semibold text-slate-500">{s.label}</span>
+            </Link>
+          ))}
+        </section>
+
+        <section aria-labelledby="cartes-titre">
+          <div className="mb-4 flex items-end justify-between">
+            <h2 id="cartes-titre" className="text-lg font-bold tracking-tight text-slate-950">
+              Vos cartes
+            </h2>
+            <Link href="/menus" className="text-sm font-semibold text-primary hover:underline">
+              Tout gérer
+            </Link>
+          </div>
+          {data.menus.length === 0 ? (
+            <div className="rounded-[1.5rem] border border-dashed border-slate-300 bg-white/60 p-8 text-center">
+              <p className="font-semibold text-slate-700">Aucune carte pour l&apos;instant.</p>
+              <Link href="/menus" className={buttonClasses("primary", "md", "mt-4")}>
+                Créer une carte
+              </Link>
+            </div>
+          ) : (
+            <ul className="overflow-hidden rounded-[1.5rem] border border-line bg-white shadow-soft">
+              {data.menus.slice(0, 5).map((m) => {
+                const n = m.categories.reduce((s, c) => s + c.items.length, 0);
+                return (
+                  <li key={m.id} className="border-b border-line last:border-b-0">
+                    <Link href={`/menus/${m.id}`} className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-mist/70">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-bold text-slate-950 group-hover:text-primary">{m.title}</span>
+                        <span className="text-[13px] font-medium text-slate-500">
+                          {n} article{n > 1 ? "s" : ""}
+                        </span>
+                      </span>
+                      <StatusBadge status={m.status} />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section aria-label="Raccourcis" className="grid gap-3 sm:grid-cols-2">
+          <Link
+            href="/qrcodes"
+            className="group flex items-center gap-4 rounded-[1.5rem] border border-line bg-white p-5 shadow-soft transition-[box-shadow,border-color] hover:border-primary/30 hover:shadow-lift"
+          >
+            <span className="grid size-11 place-items-center rounded-2xl bg-glacier text-primary">
+              <QrCode className="size-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold text-slate-950">Imprimer un QR code</span>
+              <span className="block text-[13px] font-medium text-slate-500">Seul ou sur un chevalet de table</span>
+            </span>
           </Link>
-          <Link href="/qrcodes">
-            <Button variant="outline" className="bg-white">
-              <QrCode className="w-4 h-4 mr-2" /> QR Codes
-            </Button>
+          <Link
+            href="/settings"
+            className="group flex items-center gap-4 rounded-[1.5rem] border border-line bg-white p-5 shadow-soft transition-[box-shadow,border-color] hover:border-primary/30 hover:shadow-lift"
+          >
+            <span className="grid size-11 place-items-center rounded-2xl bg-slate-100 text-slate-600">
+              <Settings className="size-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold text-slate-950">Informations de l&apos;établissement</span>
+              <span className="block text-[13px] font-medium text-slate-500">Nom, adresse, signature de la carte</span>
+            </span>
           </Link>
-        </div>
+        </section>
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
-          { label: "Cartes", value: stats.menus, icon: BookOpen, color: "text-[#1062FE]", bg: "bg-blue-50" },
-          { label: "Catégories", value: stats.categories, icon: Layers, color: "text-indigo-600", bg: "bg-indigo-50" },
-          { label: "Plats / Boissons", value: stats.items, icon: TrendingUp, color: "text-emerald-600", bg: "bg-emerald-50" },
-          { label: "QR Codes", value: stats.qrCodes, icon: QrCode, color: "text-amber-600", bg: "bg-amber-50" },
-        ].map((stat) => (
-          <Card key={stat.label} className="hover:shadow-none hover:scale-100 border-slate-200">
-            <CardContent className="p-5">
-              <div className="flex items-center gap-3 mb-3">
-                <div className={`h-10 w-10 rounded-xl ${stat.bg} flex items-center justify-center`}>
-                  <stat.icon className={`h-5 w-5 ${stat.color}`} />
-                </div>
-              </div>
-              <p className="text-3xl font-extrabold text-slate-900">{stat.value}</p>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-1">{stat.label}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Quick Actions */}
-      <div className="grid md:grid-cols-2 gap-5">
-        <Link href="/menus" className="block group">
-          <Card className="h-full hover:border-[#1062FE]/30 transition-all hover:shadow-lg hover:shadow-blue-500/5">
-            <CardContent className="p-6 flex items-start gap-4">
-              <div className="h-12 w-12 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
-                <BookOpen className="h-6 w-6 text-[#1062FE]" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h3 className="text-lg font-bold text-slate-900 mb-1 group-hover:text-[#1062FE] transition-colors">Créer une nouvelle carte</h3>
-                <p className="text-sm text-slate-500 font-medium">
-                  Carte du Soir, Happy Hour, Brunch... créez autant de cartes que vous voulez.
-                </p>
-              </div>
-              <ArrowRight className="h-5 w-5 text-slate-300 group-hover:text-[#1062FE] transition-colors shrink-0 mt-1" />
-            </CardContent>
-          </Card>
-        </Link>
-        <Link href="/qrcodes" className="block group">
-          <Card className="h-full hover:border-[#1062FE]/30 transition-all hover:shadow-lg hover:shadow-blue-500/5">
-            <CardContent className="p-6 flex items-start gap-4">
-              <div className="h-12 w-12 rounded-xl bg-amber-50 flex items-center justify-center shrink-0">
-                <QrCode className="h-6 w-6 text-amber-600" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h3 className="text-lg font-bold text-slate-900 mb-1 group-hover:text-[#1062FE] transition-colors">Générer un QR Code</h3>
-                <p className="text-sm text-slate-500 font-medium">
-                  Liez un QR code à l'une de vos cartes et imprimez-le pour vos tables.
-                </p>
-              </div>
-              <ArrowRight className="h-5 w-5 text-slate-300 group-hover:text-[#1062FE] transition-colors shrink-0 mt-1" />
-            </CardContent>
-          </Card>
-        </Link>
-      </div>
+      {data.showcase && (
+        <aside className="hidden xl:block" aria-label="Aperçu de votre carte">
+          <div className="sticky top-10">
+            <p className="mb-4 text-center text-[13px] font-semibold text-slate-500">{data.showcase.title}</p>
+            <CartePreview titreCarte={data.showcase.title} restaurant={data.restaurant} categories={data.showcase.categories} />
+          </div>
+        </aside>
+      )}
     </div>
   );
 }
