@@ -25,6 +25,8 @@ export interface Demande {
   bouteilles: string[];
   boisson: string | null;
   message: string | null;
+  /** Règlement annoncé pour le soir même, déjà mis en forme (« Carte bancaire »…). */
+  paiement: string | null;
   etablissement: { nom: string; telephone: string };
   evenement: string;
 }
@@ -46,6 +48,7 @@ function lignesTexte(d: Demande): string[] {
     ...d.lignes.map((l) => `• ${l.quantite} × ${l.nom} (${prixAffiche(l.prix)}) = ${prixAffiche(l.quantite * l.prix)}`),
     ...d.bouteilles.map((b, i) => `• Bouteille table VIP${d.bouteilles.length > 1 ? ` n°${i + 1}` : ""} : ${b}`),
     ...(d.boisson ? [`• Boisson souhaitée : ${d.boisson}`] : []),
+    ...(d.paiement ? [`• Règlement sur place : ${d.paiement}`] : []),
   ];
 }
 
@@ -77,6 +80,7 @@ function detailHtml(d: Demande): string {
 ${d.lignes.map((l) => ligneHtml(`${l.quantite} ×`, `${echapper(l.nom)} <span style="color:#6b645c">(${prixAffiche(l.prix)})</span>`)).join("")}
 ${d.bouteilles.map((b, i) => ligneHtml(d.bouteilles.length > 1 ? `Bouteille n°${i + 1}` : "Bouteille", echapper(b))).join("")}
 ${d.boisson ? ligneHtml("Boisson souhaitée", echapper(d.boisson)) : ""}
+${d.paiement ? ligneHtml("Règlement sur place", echapper(d.paiement)) : ""}
 ${ligneHtml("Total indicatif", `<strong>${prixAffiche(d.total)}</strong>`)}
 </table>`;
 }
@@ -138,14 +142,14 @@ async function emailClient(d: Demande) {
     ...lignesTexte(d),
     `Total indicatif : ${prixAffiche(d.total)}`,
     "",
-    `Votre réservation n'est pas encore confirmée : le ${d.etablissement.nom} vous recontacte au ${telephoneAffiche(d.telephone)} pour la confirmer et convenir du règlement.`,
+    `Votre réservation n'est pas encore confirmée : le ${d.etablissement.nom} vous recontacte au ${telephoneAffiche(d.telephone)} pour la confirmer. Aucun paiement en ligne : le règlement se fait sur place, le soir même.`,
     `Une question ? Appelez le ${tel} ou répondez à cet email.`,
   ].join("\n");
 
   const corps = `<p style="margin:0 0 12px">Bonjour ${echapper(d.nom)},</p>
 <p style="margin:0 0 12px">Nous avons bien reçu votre demande pour le <strong>${echapper(d.evenement)}</strong>. Référence : <strong>${d.reference}</strong>.</p>
 ${detailHtml(d)}
-<p style="margin:20px 0 0;padding:12px 14px;background:#f6f3ee;border-radius:8px">Votre réservation <strong>n'est pas encore confirmée</strong> : nous vous recontactons au ${telephoneAffiche(d.telephone)} pour la confirmer et convenir du règlement.</p>
+<p style="margin:20px 0 0;padding:12px 14px;background:#f6f3ee;border-radius:8px">Votre réservation <strong>n'est pas encore confirmée</strong> : nous vous recontactons au ${telephoneAffiche(d.telephone)} pour la confirmer. Aucun paiement en ligne : le règlement se fait sur place, le soir même.</p>
 <p style="margin:16px 0 0;color:#6b645c;font-size:14px">Une question ? Appelez le <a href="${lienTelephone(d.etablissement.telephone)}" style="color:#8f6320">${tel}</a> ou répondez à cet email.</p>`;
 
   await tr.t.sendMail({
@@ -167,7 +171,7 @@ async function smsProprietaire(d: Demande) {
   if (!user || !pass) return false;
   const msg = `${d.etablissement.nom} - Réservation ${d.reference}\n${d.nom} - ${telephoneAffiche(d.telephone)}\n${resume(d)} - ${prixAffiche(d.total)}${
     d.bouteilles.length ? `\nBouteille(s) : ${d.bouteilles.join(", ")}` : ""
-  }`;
+  }${d.paiement ? `\nRèglement : ${d.paiement}` : ""}`;
   const url = `https://smsapi.free-mobile.fr/sendmsg?user=${encodeURIComponent(user)}&pass=${encodeURIComponent(pass)}&msg=${encodeURIComponent(msg)}`;
   const res = await fetch(url, { cache: "no-store" });
   return res.ok;

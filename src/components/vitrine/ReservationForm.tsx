@@ -1,29 +1,29 @@
 "use client";
 
 import { useId, useState } from "react";
-import Link from "next/link";
-import { ArrowRight, Check, Loader2, MessageSquareText, Minus, Phone, Plus } from "lucide-react";
+import { ArrowRight, Loader2, Minus, Plus } from "lucide-react";
 import type { GroupeBoissons } from "@/lib/boissons";
 import type { CodeOption, OptionReservable } from "@/lib/evenement";
 import { prixAffiche } from "@/lib/format";
+import { MODES_PAIEMENT, libellePaiement, partEspecesValide, type ModePaiement } from "@/lib/paiement";
+import { memoriserDemande } from "@/components/vitrine/demande-envoyee";
+import { useRemplacerPage } from "@/components/vitrine/navigation";
 
 interface Props {
   options: OptionReservable[];
   bouteilles: GroupeBoissons[];
   boissons: GroupeBoissons[];
   inclus: string;
-  evenement: string;
-  telephoneNox: { affiche: string; lien: string };
-  /** Numéro qui reçoit le SMS que le client peut envoyer après sa demande. */
-  smsNox: string;
 }
 
-type Champ = "nom" | "telephone" | "email" | "places" | "bouteilles";
-interface Resultat {
-  reference: string;
-  total: number;
-  emailClient: boolean;
-}
+type Champ = "places" | "bouteilles" | "nom" | "telephone" | "email" | "paiement" | "especes";
+const ORDRE_CHAMPS: Champ[] = ["places", "bouteilles", "nom", "telephone", "email", "paiement", "especes"];
+
+/** « 0612345678 » → « 06 12 34 56 78 » (les numéros étrangers restent tels quels). */
+const telephoneLisible = (t: string) => {
+  const d = t.replace(/\D/g, "");
+  return /^0\d{9}$/.test(d) ? d.replace(/(\d{2})(?=\d)/g, "$1 ") : t.trim();
+};
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
 const telephoneValide = (t: string) => {
@@ -72,8 +72,9 @@ function ListeBoissons({ groupes, vide }: { groupes: GroupeBoissons[]; vide: str
   );
 }
 
-export function ReservationForm({ options, bouteilles, boissons, inclus, evenement, telephoneNox, smsNox }: Props) {
+export function ReservationForm({ options, bouteilles, boissons, inclus }: Props) {
   const id = useId();
+  const remplacerPage = useRemplacerPage();
   const [quantites, setQuantites] = useState<Record<CodeOption, number>>({ early: 0, normal: 0, vip: 0 });
   const [choixBouteilles, setChoixBouteilles] = useState<string[]>([]);
   const [boisson, setBoisson] = useState("");
@@ -81,16 +82,20 @@ export function ReservationForm({ options, bouteilles, boissons, inclus, eveneme
   const [telephone, setTelephone] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
+  const [paiement, setPaiement] = useState<ModePaiement | null>(null);
+  const [especes, setEspeces] = useState(""); // part en espèces, euros entiers
   const [site, setSite] = useState(""); // pot de miel anti-robots
   const [tente, setTente] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [erreurServeur, setErreurServeur] = useState<string | null>(null);
-  const [resultat, setResultat] = useState<Resultat | null>(null);
 
   const lignes = options.filter((o) => quantites[o.code] > 0);
   const total = lignes.reduce((n, o) => n + quantites[o.code] * o.prix, 0);
   const nbPlaces = options.filter((o) => o.unite === "place").reduce((n, o) => n + quantites[o.code], 0);
   const nbTables = quantites.vip;
+  const partEspeces = paiement === "mixte" && especes ? Number(especes) : null;
+  const partOk = partEspeces !== null && partEspecesValide(partEspeces, total);
+  const reglement = libellePaiement(paiement, partOk ? partEspeces : null, total);
 
   const erreurs: Partial<Record<Champ, string>> = {};
   if (nbPlaces + nbTables === 0) erreurs.places = "Choisissez au moins une place ou une table.";
@@ -99,6 +104,12 @@ export function ReservationForm({ options, bouteilles, boissons, inclus, eveneme
   if (nom.trim().length < 2) erreurs.nom = "Indiquez votre nom et prénom.";
   if (!telephoneValide(telephone)) erreurs.telephone = "Indiquez un numéro valide, par exemple 06 12 34 56 78.";
   if (!EMAIL.test(email.trim())) erreurs.email = "Indiquez une adresse email valide.";
+  if (!paiement) erreurs.paiement = "Choisissez comment vous réglerez sur place.";
+  if (paiement === "mixte" && !partOk)
+    erreurs.especes =
+      partEspeces === null
+        ? "Indiquez le montant que vous réglerez en espèces."
+        : `Le montant en espèces doit être inférieur au total (${prixAffiche(total)}).`;
   const montrer = (c: Champ) => (tente ? erreurs[c] : undefined);
 
   const changerQuantite = (code: CodeOption, v: number) => {
@@ -111,7 +122,7 @@ export function ReservationForm({ options, bouteilles, boissons, inclus, eveneme
     setTente(true);
     setErreurServeur(null);
     if (Object.keys(erreurs).length > 0) {
-      const premier = (["places", "bouteilles", "nom", "telephone", "email"] as Champ[]).find((c) => erreurs[c]);
+      const premier = ORDRE_CHAMPS.find((c) => erreurs[c]);
       document.getElementById(`${id}-${premier}`)?.focus();
       return;
     }
@@ -128,74 +139,39 @@ export function ReservationForm({ options, bouteilles, boissons, inclus, eveneme
           telephone,
           email,
           message,
+          paiement,
+          partEspeces: partOk ? partEspeces : null,
           site,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setErreurServeur(data.erreur ?? "Votre demande n'a pas pu être envoyée. Réessayez ou appelez-nous.");
+        setEnvoi(false);
         return;
       }
-      setResultat(data as Resultat);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      memoriserDemande({
+        reference: data.reference,
+        total: data.total,
+        emailClient: !!data.emailClient,
+        recap: [
+          ...lignes.map((o) => `${quantites[o.code]} × ${o.nom}`),
+          ...choixBouteilles.slice(0, nbTables).map((b) => `Bouteille : ${b}`),
+          ...(boisson ? [`Boisson : ${boisson}`] : []),
+          ...(reglement ? [`Règlement : ${reglement}`] : []),
+        ],
+        nom: nom.trim(),
+        telephone: telephoneLisible(telephone),
+        email: email.trim(),
+      });
+      // La confirmation REMPLACE le formulaire dans l'historique : le bouton retour
+      // ramène à la page d'avant, sans repasser par un formulaire vide (ni renvoi en double).
+      remplacerPage("/billetterie/confirmation");
     } catch {
       setErreurServeur("Connexion impossible. Vérifiez votre réseau et réessayez.");
-    } finally {
       setEnvoi(false);
     }
   };
-
-  // ------------------------------------------------------------ confirmation
-  if (resultat) {
-    const recap = [
-      ...lignes.map((o) => `${quantites[o.code]} × ${o.nom}`),
-      ...choixBouteilles.slice(0, nbTables).map((b) => `Bouteille : ${b}`),
-      ...(boisson ? [`Boisson : ${boisson}`] : []),
-    ];
-    const sms = `Bonjour, c'est ${nom.trim()}. Je viens d'envoyer une demande de réservation pour le ${evenement} (réf. ${resultat.reference}) : ${recap.join(", ")}. Mon numéro : ${telephone.trim()}.`;
-    return (
-      <div className="vt-panneau mx-auto max-w-xl p-7 text-center sm:p-10" role="status">
-        <span className="mx-auto grid size-14 place-items-center rounded-full bg-[var(--or-clair)] text-[var(--noir)]">
-          <Check className="size-7" aria-hidden="true" />
-        </span>
-        <h2 className="vt-display mt-6 text-3xl font-semibold">Demande envoyée</h2>
-        <p className="mt-3 text-[var(--encre-2)]">
-          Référence <strong className="text-[var(--encre)]">{resultat.reference}</strong>
-        </p>
-
-        <ul className="mx-auto mt-6 max-w-sm space-y-1.5 text-left text-[0.9375rem]">
-          {recap.map((l) => (
-            <li key={l} className="flex gap-2">
-              <span className="text-[var(--or)]" aria-hidden="true">•</span> {l}
-            </li>
-          ))}
-          <li className="flex justify-between border-t border-[var(--filet)] pt-2 font-medium">
-            <span>Total indicatif</span> <span>{prixAffiche(resultat.total)}</span>
-          </li>
-        </ul>
-
-        <p className="mt-6 text-[0.9375rem] leading-relaxed text-[var(--encre-2)]">
-          Votre réservation n&apos;est pas encore confirmée : le NOX vous recontacte au{" "}
-          <strong className="text-[var(--encre)]">{telephone.trim()}</strong> pour la confirmer et convenir du règlement.
-          {resultat.emailClient
-            ? ` Un récapitulatif vous a été envoyé à ${email.trim()}.`
-            : " Notez bien votre référence."}
-        </p>
-
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
-          <a href={`sms:${smsNox}?&body=${encodeURIComponent(sms)}`} className="vt-bouton vt-bouton--or">
-            <MessageSquareText className="size-4" aria-hidden="true" /> Prévenir aussi par SMS
-          </a>
-          <a href={telephoneNox.lien} className="vt-bouton vt-bouton--contour">
-            <Phone className="size-4" aria-hidden="true" /> {telephoneNox.affiche}
-          </a>
-        </div>
-        <Link href="/" className="vt-nav-lien mt-6 inline-block">
-          Retour à l&apos;accueil
-        </Link>
-      </div>
-    );
-  }
 
   // ---------------------------------------------------------------- saisie
   return (
@@ -368,6 +344,77 @@ export function ReservationForm({ options, bouteilles, boissons, inclus, eveneme
             </label>
           </div>
         </fieldset>
+
+        {/* 4. Règlement */}
+        <fieldset>
+          <legend className="vt-display text-2xl font-semibold">4. Votre règlement</legend>
+          <p className="vt-aide mt-1">
+            Aucun paiement en ligne : vous réglez sur place, le soir même. Dites-nous comment, pour que nous préparions
+            votre arrivée.
+          </p>
+          <div
+            id={`${id}-paiement`}
+            tabIndex={-1}
+            className="mt-5 grid gap-3 outline-none sm:grid-cols-3"
+            aria-describedby={montrer("paiement") ? `${id}-paiement-err` : undefined}
+          >
+            {MODES_PAIEMENT.map((m) => (
+              <label key={m.code} className="vt-panneau vt-option vt-choix p-4" data-actif={paiement === m.code}>
+                <input
+                  type="radio"
+                  name={`${id}-mode`}
+                  value={m.code}
+                  checked={paiement === m.code}
+                  onChange={() => setPaiement(m.code)}
+                />
+                <span>
+                  <span className="block font-medium">{m.nom}</span>
+                  <span className="vt-aide block">{m.detail}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {montrer("paiement") && (
+            <p id={`${id}-paiement-err`} className="vt-erreur mt-2">
+              {erreurs.paiement}
+            </p>
+          )}
+
+          {paiement === "mixte" && (
+            <div className="vt-panneau mt-3 p-5">
+              <label htmlFor={`${id}-especes`} className="vt-label">
+                Montant réglé en espèces
+              </label>
+              <div className="vt-montant mt-1.5 max-w-[12rem]">
+                <input
+                  id={`${id}-especes`}
+                  className="vt-champ"
+                  value={especes}
+                  onChange={(e) => setEspeces(e.target.value.replace(/\D/g, "").slice(0, 5))}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="0"
+                  aria-invalid={!!montrer("especes") || undefined}
+                  aria-describedby={`${id}-especes-aide`}
+                />
+                <span aria-hidden="true">€</span>
+              </div>
+              {montrer("especes") ? (
+                <p id={`${id}-especes-aide`} className="vt-erreur mt-1.5">
+                  {erreurs.especes}
+                </p>
+              ) : (
+                <p id={`${id}-especes-aide`} className="vt-aide mt-1.5">
+                  {total === 0
+                    ? "Choisissez d'abord vos places : le total s'affichera ici."
+                    : partOk
+                      ? `Le reste, ${prixAffiche(total - partEspeces!)}, par carte.`
+                      : `Sur un total indicatif de ${prixAffiche(total)} ; le reste par carte.`}
+                </p>
+              )}
+            </div>
+          )}
+        </fieldset>
       </div>
 
       {/* Récapitulatif */}
@@ -392,8 +439,14 @@ export function ReservationForm({ options, bouteilles, boissons, inclus, eveneme
             <span className="font-medium">Total indicatif</span>
             <span className="vt-display text-2xl font-semibold tabular-nums">{prixAffiche(total)}</span>
           </div>
+          {reglement && (
+            <p className="mt-3 flex justify-between gap-3 text-[0.9375rem]">
+              <span className="text-[var(--encre-2)]">Règlement</span>
+              <span className="text-right">{reglement}</span>
+            </p>
+          )}
           <p className="vt-aide mt-3 leading-relaxed">
-            Aucun paiement en ligne. Le NOX vous recontacte pour confirmer et convenir du règlement.
+            Aucun paiement en ligne : le NOX vous recontacte pour confirmer, et vous réglez sur place le soir même.
           </p>
 
           {erreurServeur && (

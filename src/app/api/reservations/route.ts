@@ -2,6 +2,7 @@ import { supabase } from "@/lib/supabase";
 import { bouteillesVip, toutesBoissons } from "@/lib/boissons";
 import { OPTIONS_RESERVABLES, REVEILLON, reveillonVisible, type CodeOption } from "@/lib/evenement";
 import { notifierReservation } from "@/lib/notifications";
+import { estModePaiement, libellePaiement, partEspecesValide } from "@/lib/paiement";
 import { chargerCarteBrute, chargerVitrine, normaliserTelephone } from "@/lib/vitrine";
 
 /**
@@ -51,6 +52,15 @@ export async function POST(request: Request) {
   }
   if (Object.values(quantites).every((q) => q === 0)) return erreur("Choisissez au moins une place ou une table.");
 
+  // Règlement le soir même (indication) : carte, espèces, ou les deux avec la part en espèces.
+  const total = OPTIONS_RESERVABLES.reduce((n, o) => n + quantites[o.code] * o.prix, 0);
+  const paiement = corps.paiement;
+  if (!estModePaiement(paiement)) return erreur("Indiquez comment vous réglerez : carte, espèces ou les deux.");
+  const partEspeces = paiement === "mixte" ? Number(corps.partEspeces) : null;
+  if (partEspeces !== null && !partEspecesValide(partEspeces, total)) {
+    return erreur("Indiquez la part réglée en espèces, en euros, inférieure au total.");
+  }
+
   // Bouteilles et boisson : uniquement des choix présents sur la carte publiée.
   const vitrine = await chargerVitrine();
   if (!vitrine.restaurantId || !vitrine.carte) return erreur("Les réservations sont momentanément indisponibles.", 503);
@@ -73,6 +83,8 @@ export async function POST(request: Request) {
       p_bouteilles: bouteilles,
       p_boisson: boisson,
       p_message: message,
+      p_paiement: paiement,
+      p_part_especes: partEspeces,
     })
     .single<{ ref: string; montant: number }>();
 
@@ -98,6 +110,7 @@ export async function POST(request: Request) {
     bouteilles,
     boisson,
     message,
+    paiement: libellePaiement(paiement, partEspeces, Number(data.montant)),
     etablissement: { nom: vitrine.nom, telephone: vitrine.telephone },
     evenement: `${REVEILLON.titre}, ${REVEILLON.theme}`,
   });

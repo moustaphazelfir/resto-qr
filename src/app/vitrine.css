@@ -549,6 +549,70 @@ select.vt-champ {
   box-shadow: 0 0 0 1.5px var(--or), 0 12px 30px -24px rgba(138, 95, 30, 0.9);
 }
 
+/* Choix unique (mode de règlement) : toute la carte est cliquable */
+.vt-choix {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  cursor: pointer;
+}
+
+.vt-choix input {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.15rem;
+  border-radius: 999px;
+  border: 1.5px solid rgba(22, 19, 15, 0.35);
+  background: var(--papier);
+  transition: border-color 160ms ease;
+}
+
+.vt-choix input::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--or);
+  transform: scale(0);
+  transition: transform 140ms ease;
+}
+
+.vt-choix input:checked {
+  border-color: var(--or);
+}
+
+.vt-choix input:checked::before {
+  transform: scale(1);
+}
+
+.vt-choix:has(input:focus-visible) {
+  outline: 2px solid var(--or-vif);
+  outline-offset: 2px;
+}
+
+/* Champ montant avec le symbole € à droite */
+.vt-montant {
+  position: relative;
+}
+
+.vt-montant .vt-champ {
+  padding-right: 2.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.vt-montant span {
+  position: absolute;
+  top: 50%;
+  right: 0.875rem;
+  transform: translateY(-50%);
+  color: var(--encre-2);
+  pointer-events: none;
+}
+
 /* ---------------------------- Confort & a11y ----------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
