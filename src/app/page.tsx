@@ -30,7 +30,7 @@ export default async function Vitrine() {
   return (
     <div className={`vt ${carteFontClasses}`}>
       {/* =============================== HÉROS =============================== */}
-      <header className="vt-heros">
+      <header className="vt-heros vt-heros--brun">
         <nav className="mx-auto flex h-20 max-w-6xl items-center justify-between px-5 sm:px-8" aria-label="Navigation principale">
           <Link href="/" className="text-2xl" aria-label={`${v.nom}, accueil`}>
             <LogoNox nom={v.nom} />
@@ -68,7 +68,8 @@ export default async function Vitrine() {
             {avecReveillon && (
               <Link href={REVEILLON.lien} className="vt-ligne vt-entree" style={{ "--i": 3 } as React.CSSProperties}>
                 <span className="vt-ligne__nom">
-                  {REVEILLON.theme}, le {date.jour} {date.mois}
+                  {REVEILLON.theme}
+                  <span className="max-sm:hidden">, le {date.jour} {date.mois}</span>
                 </span>
                 <span className="vt-ligne__filet" aria-hidden="true" />
                 <span className="vt-ligne__action">
@@ -125,7 +126,7 @@ export default async function Vitrine() {
               {/* ---- Billet : tarifs + réservation ---- */}
               <div className="vt-billet self-start">
                 <div className="vt-billet__talon px-7 pb-6 pt-7">
-                  <div className="flex items-baseline justify-between gap-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                     <p className="vt-display text-xl font-semibold">Réservation</p>
                     <Decompte cible={REVEILLON.minuit} className="text-sm text-[var(--taupe)]" />
                   </div>

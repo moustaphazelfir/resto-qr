@@ -145,7 +145,14 @@ export function lienTelephone(numero: string): string {
 export function decouperAdresse(adresse: string): { rue: string; ville: string | null; codeVille: string | null } {
   const m = adresse.match(/^(.*?)[,\s]+(\d{5})\s+(.+)$/);
   if (!m) return { rue: adresse, ville: null, codeVille: null };
-  return { rue: m[1].trim(), ville: m[3].trim(), codeVille: `${m[2]} ${m[3].trim()}` };
+  const ville = accentuerVille(m[3].trim());
+  return { rue: m[1].trim(), ville, codeVille: `${m[2]} ${ville}` };
+}
+
+/** Rétablit l'accent des villes souvent saisies sans (« Macon » → « Mâcon »). */
+const VILLES_ACCENTUEES: Record<string, string> = { macon: "Mâcon" };
+function accentuerVille(ville: string): string {
+  return VILLES_ACCENTUEES[ville.toLowerCase()] ?? ville;
 }
 
 export function lienItineraire(adresse: string): string {

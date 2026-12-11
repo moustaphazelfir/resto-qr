@@ -143,6 +143,29 @@
   overflow: hidden;
 }
 
+/* Bandeau d'accueil : brun moka adouci (moins intense que le noir d'origine),
+   textes clairs. Les variables sont redéfinies localement : tout ce qui est
+   dans le bandeau suit sans toucher au reste de la page. */
+.vt-heros--brun {
+  --encre: #f3ede1;
+  --encre-2: #d9cebf; /* 7:1 sur le fond */
+  --or: #e2bd6e; /* 5:1 sur le fond */
+  --filet: rgba(243, 237, 225, 0.16);
+  --filet-or: rgba(226, 189, 110, 0.32);
+  color: var(--encre);
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 35%, rgba(226, 189, 110, 0.1), transparent 70%),
+    linear-gradient(180deg, #4d3f35 0%, #3f342c 100%);
+}
+
+.vt-heros--brun .vt-ligne__filet {
+  border-color: rgba(226, 189, 110, 0.45);
+}
+
+.vt-heros--brun .vt-bouton--contour {
+  border-color: rgba(243, 237, 225, 0.28);
+}
+
 /* Quelques points d'or fixes, comme les paillettes de l'affiche, très discrets. */
 .vt-heros::before {
   content: "";
