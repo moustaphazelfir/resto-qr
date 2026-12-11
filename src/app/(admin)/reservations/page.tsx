@@ -45,6 +45,25 @@ function telFr(t: string) {
   return t.startsWith("+33") ? `0${t.slice(3)}`.replace(/(\d{2})(?=\d)/g, "$1 ") : t;
 }
 
+/** Objet et début de message pré-remplis pour répondre au client. */
+function brouillon(r: { nom: string; reference: string }) {
+  return {
+    objet: `Votre réservation ${r.reference} au NOX`,
+    texte: `Bonjour ${r.nom},\n\nMerci pour votre demande de réservation ${r.reference} pour le Réveillon au NOX.\n\n`,
+  };
+}
+
+function lienGmail(r: { nom: string; reference: string; email: string }) {
+  const { objet, texte } = brouillon(r);
+  const e = encodeURIComponent;
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${e(r.email)}&su=${e(objet)}&body=${e(texte)}`;
+}
+
+function lienMailto(r: { nom: string; reference: string; email: string }) {
+  const { objet, texte } = brouillon(r);
+  return `mailto:${r.email}?subject=${encodeURIComponent(objet)}&body=${encodeURIComponent(texte)}`;
+}
+
 const dateHeure = (iso: string) =>
   new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -203,7 +222,18 @@ export default function ReservationsPage() {
                     <a href={`https://wa.me/${chiffres}`} target="_blank" rel="noopener noreferrer" className={buttonClasses("secondary", "sm")}>
                       <MessageCircle className="size-4" /> WhatsApp
                     </a>
-                    <a href={`mailto:${r.email}?subject=${encodeURIComponent(`Votre réservation ${r.reference} au NOX`)}`} className={buttonClasses("secondary", "sm")}>
+                    {/* Ordinateur : nouveau message dans Gmail (un lien mailto: ne fait rien sans
+                        logiciel de messagerie installé). Téléphone : l'application de messagerie. */}
+                    <a
+                      href={lienGmail(r)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={r.email}
+                      className={cn(buttonClasses("secondary", "sm"), "pointer-coarse:hidden")}
+                    >
+                      <Mail className="size-4" /> Email
+                    </a>
+                    <a href={lienMailto(r)} title={r.email} className={cn(buttonClasses("secondary", "sm"), "hidden pointer-coarse:inline-flex")}>
                       <Mail className="size-4" /> Email
                     </a>
                   </div>
