@@ -763,7 +763,7 @@ select.vt-champ {
 
 .vt-affiche {
   position: relative;
-  margin: 0;
+  margin-block: 0; /* marges latérales laissées aux utilitaires (mx-auto) */
   perspective: 1800px;
   padding-bottom: 2.5rem;
 }
@@ -822,6 +822,27 @@ select.vt-champ {
   .vt-affiche__cadre {
     transform: rotateY(-8deg) rotateX(3deg);
   }
+}
+
+/* Variante centrée (bandeau d'accueil) : basculée vers l'arrière, de face. */
+.vt-affiche--face {
+  perspective: 1400px;
+  padding-bottom: 2rem;
+}
+
+.vt-affiche--face .vt-affiche__cadre {
+  transform: rotateX(9deg);
+  transform-origin: 50% 100%;
+  box-shadow:
+    0 -1px 0 rgba(255, 241, 196, 0.55),
+    0 34px 50px -22px rgba(0, 0, 0, 0.85),
+    0 70px 90px -45px rgba(0, 0, 0, 0.7),
+    0 0 110px -30px rgba(214, 169, 86, 0.5);
+}
+
+.vt-affiche--face .vt-affiche__ombre {
+  left: 6%;
+  right: 6%;
 }
 
 /* Barre de défilement aux couleurs de la vitrine (au lieu d'un rail blanc). */

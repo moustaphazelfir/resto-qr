@@ -63,10 +63,20 @@ export default async function Vitrine() {
             <span className="sr-only">
               {v.nom} — {v.signature}
             </span>
-            <span className="vt-medaillon" aria-hidden="true">
-              <LogoRond taille={280} nom={v.nom} prioritaire className="vt-medaillon__logo" />
-            </span>
+            {!avecReveillon && (
+              <span className="vt-medaillon" aria-hidden="true">
+                <LogoRond taille={280} nom={v.nom} prioritaire className="vt-medaillon__logo" />
+              </span>
+            )}
           </h1>
+          {/* Pendant la période du Réveillon, l'affiche officielle remplace le médaillon. */}
+          {avecReveillon && (
+            <AfficheReveillon
+              variante="face"
+              sizes="(min-width: 640px) 26rem, 85vw"
+              className="vt-entree mx-auto w-full max-w-[20rem] sm:max-w-[26rem]"
+            />
+          )}
 
           <nav className="mx-auto mt-14 max-w-xl text-left sm:mt-16" aria-label="Accès rapides">
             {avecReveillon && (
@@ -102,9 +112,9 @@ export default async function Vitrine() {
         {/* ============================= RÉVEILLON ============================= */}
         {avecReveillon && (
           <>
-            {/* ---- Affiche : titre, compte à rebours, affiche en relief ---- */}
+            {/* ---- Titre, compte à rebours (l'affiche est dans le bandeau d'accueil) ---- */}
             <section id="reveillon" aria-labelledby="titre-reveillon" className="vt-soiree">
-              <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 py-20 sm:px-8 sm:py-24 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-16">
+              <div className="mx-auto max-w-3xl px-5 py-20 text-center sm:px-8 sm:py-24">
                 <div>
                   <p className="text-[0.8125rem] font-medium uppercase tracking-[0.22em] text-[var(--or)]">
                     {v.nom} · {ville || "Mâcon"}
@@ -121,12 +131,12 @@ export default async function Vitrine() {
                     </strong>
                     , dès {ouverture}
                   </p>
-                  <p className="mt-3 max-w-lg text-[1.0625rem] leading-relaxed text-[var(--encre-2)]">{REVEILLON.accroche}</p>
+                  <p className="mx-auto mt-3 max-w-lg text-[1.0625rem] leading-relaxed text-[var(--encre-2)]">{REVEILLON.accroche}</p>
 
                   <p className="mt-10 text-[0.8125rem] font-medium uppercase tracking-[0.22em] text-[var(--or)]">Minuit dans</p>
-                  <DecompteCases cible={REVEILLON.minuit} className="mt-3" />
+                  <DecompteCases cible={REVEILLON.minuit} className="mx-auto mt-3 justify-center" />
 
-                  <div className="mt-10 flex flex-col gap-3 sm:flex-row">
+                  <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
                     <Link href={REVEILLON.lien} className="vt-bouton vt-bouton--or">
                       Réserver mes places <ArrowRight className="size-4" aria-hidden="true" />
                     </Link>
@@ -135,8 +145,6 @@ export default async function Vitrine() {
                     </a>
                   </div>
                 </div>
-
-                <AfficheReveillon className="mx-auto w-full max-w-[22rem] sm:max-w-[25rem] lg:max-w-none" />
               </div>
             </section>
 
