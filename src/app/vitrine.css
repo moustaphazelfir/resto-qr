@@ -549,6 +549,11 @@ select.vt-champ {
   box-shadow: 0 0 0 1.5px var(--or), 0 12px 30px -24px rgba(138, 95, 30, 0.9);
 }
 
+/* Formule épuisée (quota Early Bird atteint) */
+.vt-option[data-complet] {
+  opacity: 0.62;
+}
+
 /* Choix unique (mode de règlement) : toute la carte est cliquable */
 .vt-choix {
   display: flex;
@@ -624,5 +629,278 @@ select.vt-champ {
   .vt *::before,
   .vt *::after {
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ------------------------------ Logo officiel ----------------------------- */
+
+.vt-logo-rond {
+  display: block;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px rgba(226, 189, 110, 0.35), 0 6px 18px -8px rgba(0, 0, 0, 0.55);
+}
+
+/* Médaillon du bandeau : logo posé dans un anneau d'or fin, ombre douce. */
+.vt-medaillon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  padding: clamp(0.5rem, 1.6vw, 0.75rem);
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(226, 189, 110, 0.12), transparent 70%);
+}
+
+.vt-medaillon::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid rgba(226, 189, 110, 0.45);
+}
+
+.vt-medaillon__logo {
+  width: clamp(12rem, 52vw, 17.5rem);
+  height: auto;
+  box-shadow:
+    0 0 0 1px rgba(240, 212, 145, 0.5),
+    0 30px 60px -28px rgba(0, 0, 0, 0.75),
+    0 0 80px -20px rgba(226, 189, 110, 0.35);
+}
+
+/* --------------------- Bande « Réveillon » : noir & or --------------------- */
+
+.vt-soiree {
+  --encre: #f3ede1;
+  --encre-2: #cfc5b6; /* 10:1 sur le noir */
+  --or: #e2bd6e;
+  --filet: rgba(243, 237, 225, 0.18);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--encre);
+  background:
+    radial-gradient(ellipse 55% 70% at 78% 45%, rgba(214, 169, 86, 0.16), transparent 70%),
+    radial-gradient(ellipse 40% 50% at 10% 10%, rgba(214, 169, 86, 0.07), transparent 70%),
+    #0b0907;
+  border-top: 1px solid rgba(214, 169, 86, 0.35);
+  border-bottom: 1px solid rgba(214, 169, 86, 0.35);
+}
+
+/* Paillettes fixes, comme sur l'affiche. */
+.vt-soiree::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.55;
+  background-image:
+    radial-gradient(1.5px 1.5px at 8% 30%, #d6a956, transparent),
+    radial-gradient(1px 1px at 22% 80%, #d6a956, transparent),
+    radial-gradient(2px 2px at 36% 12%, #f0d491, transparent),
+    radial-gradient(1px 1px at 49% 64%, #d6a956, transparent),
+    radial-gradient(1.5px 1.5px at 63% 88%, #f0d491, transparent),
+    radial-gradient(1px 1px at 88% 8%, #d6a956, transparent),
+    radial-gradient(1.5px 1.5px at 95% 72%, #d6a956, transparent);
+  background-size: 560px 480px;
+}
+
+.vt-soiree .vt-bouton--contour {
+  border-color: rgba(226, 189, 110, 0.5);
+  color: var(--or-clair);
+}
+
+.vt-soiree .vt-bouton--contour:hover:not(:disabled) {
+  border-color: var(--or-clair);
+  color: #fff7e2;
+}
+
+/* Or lumineux pour les titres sur fond noir. */
+.vt-or-vif {
+  background: linear-gradient(178deg, #fff1c4 0%, #f0d491 28%, #d6a956 55%, #a8772c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 14px rgba(214, 169, 86, 0.25));
+}
+
+/* ---------------------------- Compte à rebours ---------------------------- */
+
+.vt-compte {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 5.5rem));
+  gap: clamp(0.5rem, 2vw, 0.875rem);
+}
+
+.vt-compte__case {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  padding: 0.9rem 0.25rem 0.8rem;
+  border-radius: 0.875rem;
+  border: 1px solid rgba(214, 169, 86, 0.45);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 0 1px 0 rgba(255, 241, 196, 0.12), 0 14px 30px -22px rgba(0, 0, 0, 0.9);
+}
+
+.vt-compte__chiffre {
+  font-family: var(--display);
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: #fff7e2;
+}
+
+.vt-compte__libelle {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--or);
+}
+
+/* --------------------- Affiche en relief (fixe, sans animation) --------------------- */
+
+.vt-affiche {
+  position: relative;
+  margin: 0;
+  perspective: 1800px;
+  padding-bottom: 2.5rem;
+}
+
+.vt-affiche__cadre {
+  position: relative;
+  display: block;
+  padding: 0.4rem;
+  border-radius: 0.5rem;
+  background: linear-gradient(145deg, #fff1c4 0%, #d6a956 30%, #8a5f1e 62%, #e8c77e 100%);
+  transform: rotateY(-13deg) rotateX(4deg) rotateZ(0.6deg);
+  transform-origin: 60% 50%;
+  transform-style: preserve-3d;
+  box-shadow:
+    -2px 0 0 rgba(255, 241, 196, 0.5),
+    28px 34px 50px -18px rgba(0, 0, 0, 0.85),
+    60px 70px 90px -40px rgba(0, 0, 0, 0.7),
+    0 0 90px -30px rgba(214, 169, 86, 0.45);
+}
+
+.vt-affiche__image {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.25rem;
+}
+
+/* Reflet de vernis : lumière venant du haut à gauche. */
+.vt-affiche__vernis {
+  position: absolute;
+  inset: 0.4rem;
+  border-radius: 0.25rem;
+  pointer-events: none;
+  background: linear-gradient(118deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.04) 32%, transparent 48%, rgba(0, 0, 0, 0.18) 100%);
+}
+
+/* Ombre au sol. */
+.vt-affiche__ombre {
+  position: absolute;
+  left: 12%;
+  right: 4%;
+  bottom: 0.5rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.7), transparent 70%);
+  filter: blur(6px);
+  z-index: -1;
+}
+
+.vt-affiche__cadre:focus-visible {
+  outline: 2px solid var(--or-clair);
+  outline-offset: 6px;
+}
+
+@media (max-width: 47.99rem) {
+  .vt-affiche__cadre {
+    transform: rotateY(-8deg) rotateX(3deg);
+  }
+}
+
+/* Barre de défilement aux couleurs de la vitrine (au lieu d'un rail blanc). */
+html:has(.vt) {
+  background: var(--fond-page, #efeeeb);
+  scrollbar-color: #b9ae9f #efeeeb;
+}
+
+/* ---------------------------------------------------------------------------
+   Bulle « paiement en ligne indisponible » (billetterie, en bas de l'écran)
+   --------------------------------------------------------------------------- */
+.vt-bulle {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  width: min(30rem, calc(100vw - 2rem));
+  transform: translateX(-50%);
+  padding: 1.25rem 1.25rem 1.125rem;
+  border: 1px solid rgba(240, 212, 145, 0.35);
+  border-radius: 1rem;
+  background: var(--noir);
+  color: #f3ede1;
+  box-shadow: 0 24px 48px -16px rgba(12, 10, 8, 0.65);
+  animation: vt-bulle-entree 0.28s ease-out;
+}
+.vt-bulle__fermer {
+  position: absolute;
+  top: 0.625rem;
+  right: 0.625rem;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  color: #cfc5b4;
+}
+.vt-bulle__fermer:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.vt-bulle__titre {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-right: 2rem;
+  font-weight: 600;
+  color: var(--or-clair);
+}
+.vt-bulle__texte {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: #d9d0c1;
+}
+.vt-bulle__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1rem;
+}
+.vt-bulle__lien {
+  font-size: 0.9375rem;
+  color: #f3ede1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.vt-bulle__lien:hover {
+  color: var(--or-clair);
+}
+/* Glissement seul (pas de fondu) : la bulle reste lisible même si l'animation ne joue pas. */
+@keyframes vt-bulle-entree {
+  from {
+    transform: translate(-50%, 0.75rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vt-bulle {
+    animation: none;
   }
 }

@@ -52,6 +52,13 @@ export const REVEILLON = {
     { heure: "Minuit", titre: "Le décompte de la nouvelle année" },
   ],
   tarifs: TARIFS,
+  /** Affiche officielle (public/img). Remplacer le fichier garde la mise en page si le format reste portrait. */
+  affiche: {
+    src: "/img/affiche-reveillon.jpg",
+    largeur: 612,
+    hauteur: 800,
+    alt: "Affiche officielle du Réveillon 2027 au NOX : Le Bal Masqué, Noir & Or, jeudi 31 décembre 2026",
+  },
   inclus: "1 consommation et l'apéro dînatoire inclus",
   /** Bouteilles exclues de la Table VIP. */
   exclusionsVip: [/ruinart/i, /chivas.*18/i],

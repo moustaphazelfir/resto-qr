@@ -3,10 +3,15 @@ import { bouteillesVip, toutesBoissons } from "@/lib/boissons";
 import { OPTIONS_RESERVABLES, REVEILLON, reveillonVisible, type CodeOption } from "@/lib/evenement";
 import { notifierReservation } from "@/lib/notifications";
 import { estModePaiement, libellePaiement, partEspecesValide } from "@/lib/paiement";
+import { creerPagePaiement, origineSite, paiementEnLigneActif } from "@/lib/stripe";
 import { chargerCarteBrute, chargerVitrine, normaliserTelephone } from "@/lib/vitrine";
 
 /**
- * POST /api/reservations — demande de réservation publique (sans paiement).
+ * POST /api/reservations — réservation publique.
+ *  - Règlement sur place : la demande est enregistrée et notifiée (email / SMS).
+ *  - Paiement en ligne : la réservation est enregistrée, puis le client est
+ *    envoyé sur la page de paiement Stripe ({ paiementUrl }). Les emails partent
+ *    seulement une fois le paiement reçu (webhook /api/stripe/webhook).
  * Tout est revalidé ici puis par la base (creer_reservation) : le navigateur
  * n'est jamais cru sur parole (quantités, prix, bouteilles, établissement).
  */
@@ -55,7 +60,10 @@ export async function POST(request: Request) {
   // Règlement le soir même (indication) : carte, espèces, ou les deux avec la part en espèces.
   const total = OPTIONS_RESERVABLES.reduce((n, o) => n + quantites[o.code] * o.prix, 0);
   const paiement = corps.paiement;
-  if (!estModePaiement(paiement)) return erreur("Indiquez comment vous réglerez : carte, espèces ou les deux.");
+  if (!estModePaiement(paiement)) return erreur("Indiquez comment vous réglerez : en ligne, carte, espèces ou les deux.");
+  if (paiement === "en_ligne" && !paiementEnLigneActif()) {
+    return erreur("Le paiement en ligne est momentanément indisponible : choisissez un règlement sur place.", 503);
+  }
   const partEspeces = paiement === "mixte" ? Number(corps.partEspeces) : null;
   if (partEspeces !== null && !partEspecesValide(partEspeces, total)) {
     return erreur("Indiquez la part réglée en espèces, en euros, inférieure au total.");
@@ -93,6 +101,31 @@ export async function POST(request: Request) {
     if (error?.code === "54000") return erreur("Trop de demandes depuis ce numéro. Réessayez dans quelques minutes.", 429);
     if (error?.code === "22023") return erreur(error.message);
     return erreur("Votre demande n'a pas pu être enregistrée. Réessayez ou appelez-nous.", 500);
+  }
+
+  if (paiement === "en_ligne") {
+    try {
+      const paiementUrl = await creerPagePaiement(
+        {
+          reference: data.ref,
+          email,
+          lignes: OPTIONS_RESERVABLES.filter((o) => quantites[o.code] > 0).map((o) => ({
+            code: o.code,
+            nom: o.code === "vip" ? "Table VIP (4 personnes)" : o.nom,
+            quantite: quantites[o.code],
+            prix: o.prix,
+          })),
+        },
+        origineSite(request),
+      );
+      return Response.json({ reference: data.ref, total: Number(data.montant), paiementUrl });
+    } catch (e) {
+      console.error("[réservation] page de paiement Stripe impossible", data.ref, e);
+      return erreur(
+        `Votre réservation ${data.ref} est enregistrée, mais la page de paiement n'a pas pu s'ouvrir. Réessayez dans un instant ou appelez-nous.`,
+        502,
+      );
+    }
   }
 
   const envois = await notifierReservation({

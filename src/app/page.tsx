@@ -5,8 +5,9 @@ import { carteFontClasses } from "@/lib/carte-fonts";
 import { chargerVitrine, decouperAdresse, lienItineraire, lienTelephone, telephoneAffiche } from "@/lib/vitrine";
 import { REVEILLON, reveillonVisible } from "@/lib/evenement";
 import { prixAffiche } from "@/lib/format";
-import { LogoNox } from "@/components/vitrine/Logo";
-import { Decompte } from "@/components/vitrine/Decompte";
+import { AfficheReveillon } from "@/components/vitrine/AfficheReveillon";
+import { DecompteCases } from "@/components/vitrine/Decompte";
+import { LogoRond } from "@/components/vitrine/LogoRond";
 import "./vitrine.css";
 
 // Les informations viennent de l'admin : rafraîchies sans redéploiement.
@@ -26,14 +27,15 @@ export default async function Vitrine() {
   const { rue, ville, codeVille } = decouperAdresse(v.adresse);
   const avecReveillon = reveillonVisible();
   const { date } = REVEILLON;
+  const ouverture = REVEILLON.programme[0].heure.split(/\s/)[0]; // « 20h00 »
 
   return (
     <div className={`vt ${carteFontClasses}`}>
       {/* =============================== HÉROS =============================== */}
       <header className="vt-heros vt-heros--brun">
         <nav className="mx-auto flex h-20 max-w-6xl items-center justify-between px-5 sm:px-8" aria-label="Navigation principale">
-          <Link href="/" className="text-2xl" aria-label={`${v.nom}, accueil`}>
-            <LogoNox nom={v.nom} />
+          <Link href="/" className="flex items-center gap-3" aria-label={`${v.nom}, accueil`}>
+            <LogoRond taille={48} nom={v.nom} prioritaire />
           </Link>
           <div className="flex items-center gap-4 sm:gap-7">
             <a href="#venir" className="vt-nav-lien hidden sm:block">
@@ -57,12 +59,14 @@ export default async function Vitrine() {
               {ville}
             </p>
           )}
-          <h1 className="vt-entree mt-6" style={{ "--i": 1 } as React.CSSProperties}>
-            <LogoNox nom={v.nom} className="vt-enseigne" />
+          <h1 className="vt-entree mt-8" style={{ "--i": 1 } as React.CSSProperties}>
+            <span className="sr-only">
+              {v.nom} — {v.signature}
+            </span>
+            <span className="vt-medaillon" aria-hidden="true">
+              <LogoRond taille={280} nom={v.nom} prioritaire className="vt-medaillon__logo" />
+            </span>
           </h1>
-          <p className="vt-baseline vt-entree mt-6 uppercase" style={{ "--i": 2 } as React.CSSProperties}>
-            {v.signature}
-          </p>
 
           <nav className="mx-auto mt-14 max-w-xl text-left sm:mt-16" aria-label="Accès rapides">
             {avecReveillon && (
@@ -97,68 +101,101 @@ export default async function Vitrine() {
       <main>
         {/* ============================= RÉVEILLON ============================= */}
         {avecReveillon && (
-          <section id="reveillon" aria-labelledby="titre-reveillon" className="bg-[var(--fond-2)]">
-            <div className="mx-auto grid max-w-6xl gap-14 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:gap-20">
-              <div>
-                <p className="text-sm font-medium text-[var(--or)]">
-                  {date.jourSemaine} {date.jour} {date.mois} {date.annee}
-                </p>
-                <h2 id="titre-reveillon" className="vt-display vt-or vt-titre-evenement mt-4 font-semibold">
-                  {REVEILLON.titre}
-                </h2>
-                <p className="vt-display mt-4 text-2xl italic text-[var(--encre)] sm:text-[1.75rem]">
-                  {REVEILLON.theme}, en {REVEILLON.dressCode.toLowerCase()}
-                </p>
-                <p className="mt-6 max-w-lg text-[1.0625rem] leading-relaxed text-[var(--encre-2)]">
-                  {REVEILLON.accroche}
-                </p>
+          <>
+            {/* ---- Affiche : titre, compte à rebours, affiche en relief ---- */}
+            <section id="reveillon" aria-labelledby="titre-reveillon" className="vt-soiree">
+              <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 py-20 sm:px-8 sm:py-24 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-16">
+                <div>
+                  <p className="text-[0.8125rem] font-medium uppercase tracking-[0.22em] text-[var(--or)]">
+                    {v.nom} · {ville || "Mâcon"}
+                  </p>
+                  <h2 id="titre-reveillon" className="vt-display vt-or-vif vt-titre-evenement mt-5 font-semibold">
+                    {REVEILLON.titre}
+                  </h2>
+                  <p className="vt-display mt-4 text-[1.375rem] uppercase tracking-[0.08em] text-[var(--or-clair)] sm:text-2xl">
+                    {REVEILLON.theme} · {REVEILLON.dressCode}
+                  </p>
+                  <p className="mt-7 text-[1.0625rem] text-[var(--encre)]">
+                    <strong className="font-semibold text-[var(--or-clair)]">
+                      {date.jourSemaine} {date.jour} {date.mois} {date.annee}
+                    </strong>
+                    , dès {ouverture}
+                  </p>
+                  <p className="mt-3 max-w-lg text-[1.0625rem] leading-relaxed text-[var(--encre-2)]">{REVEILLON.accroche}</p>
 
-                <ol className="vt-programme mt-12" aria-label="Programme de la soirée">
-                  {REVEILLON.programme.map((etape) => (
-                    <li key={etape.heure} data-temps-fort={etape.heure === "Minuit"}>
-                      <p className="vt-display text-lg text-[var(--or)]">{etape.heure}</p>
-                      <p className="mt-0.5 text-[0.9375rem] text-[var(--encre)]">{etape.titre}</p>
-                    </li>
-                  ))}
-                </ol>
-              </div>
+                  <p className="mt-10 text-[0.8125rem] font-medium uppercase tracking-[0.22em] text-[var(--or)]">Minuit dans</p>
+                  <DecompteCases cible={REVEILLON.minuit} className="mt-3" />
 
-              {/* ---- Billet : tarifs + réservation ---- */}
-              <div className="vt-billet self-start">
-                <div className="vt-billet__talon px-7 pb-6 pt-7">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <p className="vt-display text-xl font-semibold">Réservation</p>
-                    <Decompte cible={REVEILLON.minuit} className="text-sm text-[var(--taupe)]" />
+                  <div className="mt-10 flex flex-col gap-3 sm:flex-row">
+                    <Link href={REVEILLON.lien} className="vt-bouton vt-bouton--or">
+                      Réserver mes places <ArrowRight className="size-4" aria-hidden="true" />
+                    </Link>
+                    <a href="#tarifs" className="vt-bouton vt-bouton--contour">
+                      Voir les tarifs
+                    </a>
                   </div>
-                  <p className="mt-1 text-sm text-[var(--taupe)]">{REVEILLON.inclus}.</p>
                 </div>
 
-                <div className="px-7 pb-7 pt-8">
-                  <ul className="space-y-5">
-                    {REVEILLON.tarifs.map((t) => (
-                      <li key={t.nom} className={t.code ? "" : "opacity-60"}>
-                        <div className="vt-tarif">
-                          <span className="vt-tarif__nom">{t.nom}</span>
-                          <span className="vt-tarif__filet" aria-hidden="true" />
-                          <span className="vt-tarif__prix">{prixAffiche(t.prix)}</span>
-                        </div>
-                        {(t.detail || !t.code) && (
-                          <p className="vt-tarif__detail">{t.detail ?? "Le soir même, à l'entrée."}</p>
-                        )}
+                <AfficheReveillon className="mx-auto w-full max-w-[22rem] sm:max-w-[25rem] lg:max-w-none" />
+              </div>
+            </section>
+
+            {/* ---- Programme + billet (tarifs) ---- */}
+            <section id="tarifs" aria-labelledby="titre-programme" className="bg-[var(--fond-2)]">
+              <div className="mx-auto grid max-w-6xl gap-14 px-5 py-20 sm:px-8 sm:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:gap-20">
+                <div>
+                  <h2 id="titre-programme" className="vt-display text-4xl font-semibold sm:text-5xl">
+                    Le programme
+                  </h2>
+                  <p className="mt-4 max-w-lg text-[1.0625rem] leading-relaxed text-[var(--encre-2)]">
+                    {REVEILLON.theme}, en {REVEILLON.dressCode.toLowerCase()} : venez masqués, le NOX s&apos;occupe du reste.
+                  </p>
+                  <ol className="vt-programme mt-12" aria-label="Programme de la soirée">
+                    {REVEILLON.programme.map((etape) => (
+                      <li key={etape.heure} data-temps-fort={etape.heure === "Minuit"}>
+                        <p className="vt-display text-lg text-[var(--or)]">{etape.heure}</p>
+                        <p className="mt-0.5 text-[0.9375rem] text-[var(--encre)]">{etape.titre}</p>
                       </li>
                     ))}
-                  </ul>
+                  </ol>
+                </div>
 
-                  <Link href={REVEILLON.lien} className="vt-bouton vt-bouton--noir mt-8 w-full">
-                    Réserver mes places <ArrowRight className="size-4" aria-hidden="true" />
-                  </Link>
-                  <p className="mt-4 text-center text-[0.8125rem] leading-relaxed text-[var(--taupe)]">
-                    Aucun paiement en ligne : le NOX vous recontacte pour confirmer votre réservation.
-                  </p>
+                <div className="vt-billet self-start">
+                  <div className="vt-billet__talon px-7 pb-6 pt-7">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                      <p className="vt-display text-xl font-semibold">Tarifs & réservation</p>
+                      <p className="text-sm text-[var(--taupe)]">
+                        {date.jour} {date.mois}
+                      </p>
+                    </div>
+                    <p className="mt-1 text-sm text-[var(--taupe)]">{REVEILLON.inclus}.</p>
+                  </div>
+
+                  <div className="px-7 pb-7 pt-8">
+                    <ul className="space-y-5">
+                      {REVEILLON.tarifs.map((t) => (
+                        <li key={t.nom} className={t.code ? "" : "opacity-60"}>
+                          <div className="vt-tarif">
+                            <span className="vt-tarif__nom">{t.nom}</span>
+                            <span className="vt-tarif__filet" aria-hidden="true" />
+                            <span className="vt-tarif__prix">{prixAffiche(t.prix)}</span>
+                          </div>
+                          {(t.detail || !t.code) && <p className="vt-tarif__detail">{t.detail ?? "Le soir même, à l'entrée."}</p>}
+                        </li>
+                      ))}
+                    </ul>
+
+                    <Link href={REVEILLON.lien} className="vt-bouton vt-bouton--noir mt-8 w-full">
+                      Réserver mes places <ArrowRight className="size-4" aria-hidden="true" />
+                    </Link>
+                    <p className="mt-4 text-center text-[0.8125rem] leading-relaxed text-[var(--taupe)]">
+                      Paiement par carte en ligne, ou règlement sur place le soir même.
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
+          </>
         )}
 
         {/* ============================ NOUS TROUVER ============================ */}
@@ -187,7 +224,7 @@ export default async function Vitrine() {
 
       <footer className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-10 text-sm text-[var(--encre-2)] sm:px-8 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-4">
-          <LogoNox nom={v.nom} className="text-lg" />
+          <LogoRond taille={44} nom={v.nom} />
           <p className="italic">L&apos;abus d&apos;alcool est dangereux pour la santé. À consommer avec modération.</p>
         </div>
         <Link href="/login" className="vt-nav-lien text-[0.8125rem]">

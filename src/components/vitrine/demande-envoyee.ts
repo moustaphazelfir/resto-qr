@@ -9,6 +9,8 @@ export interface DemandeEnvoyee {
   reference: string;
   total: number;
   emailClient: boolean;
+  /** Le client est parti payer en ligne (Stripe). */
+  enLigne?: boolean;
   /** Lignes lisibles : « 2 × Tarif normal », « Bouteille : … », « Règlement : … » */
   recap: string[];
   nom: string;

@@ -27,6 +27,8 @@ export interface Demande {
   message: string | null;
   /** Règlement annoncé pour le soir même, déjà mis en forme (« Carte bancaire »…). */
   paiement: string | null;
+  /** Montant déjà payé par carte sur le site (Stripe) : la réservation est alors confirmée. */
+  payeEnLigne?: number | null;
   etablissement: { nom: string; telephone: string };
   evenement: string;
 }
@@ -48,7 +50,11 @@ function lignesTexte(d: Demande): string[] {
     ...d.lignes.map((l) => `• ${l.quantite} × ${l.nom} (${prixAffiche(l.prix)}) = ${prixAffiche(l.quantite * l.prix)}`),
     ...d.bouteilles.map((b, i) => `• Bouteille table VIP${d.bouteilles.length > 1 ? ` n°${i + 1}` : ""} : ${b}`),
     ...(d.boisson ? [`• Boisson souhaitée : ${d.boisson}`] : []),
-    ...(d.paiement ? [`• Règlement sur place : ${d.paiement}`] : []),
+    ...(d.payeEnLigne
+      ? [`• PAYÉ EN LIGNE par carte : ${prixAffiche(d.payeEnLigne)}`]
+      : d.paiement
+        ? [`• Règlement sur place : ${d.paiement}`]
+        : []),
   ];
 }
 
@@ -80,8 +86,8 @@ function detailHtml(d: Demande): string {
 ${d.lignes.map((l) => ligneHtml(`${l.quantite} ×`, `${echapper(l.nom)} <span style="color:#6b645c">(${prixAffiche(l.prix)})</span>`)).join("")}
 ${d.bouteilles.map((b, i) => ligneHtml(d.bouteilles.length > 1 ? `Bouteille n°${i + 1}` : "Bouteille", echapper(b))).join("")}
 ${d.boisson ? ligneHtml("Boisson souhaitée", echapper(d.boisson)) : ""}
-${d.paiement ? ligneHtml("Règlement sur place", echapper(d.paiement)) : ""}
-${ligneHtml("Total indicatif", `<strong>${prixAffiche(d.total)}</strong>`)}
+${d.payeEnLigne ? ligneHtml("Payé en ligne", `<strong style="color:#1f7a4d">${prixAffiche(d.payeEnLigne)} ✓</strong>`) : d.paiement ? ligneHtml("Règlement sur place", echapper(d.paiement)) : ""}
+${ligneHtml(d.payeEnLigne ? "Total" : "Total indicatif", `<strong>${prixAffiche(d.total)}</strong>`)}
 </table>`;
 }
 
@@ -91,8 +97,9 @@ async function emailProprietaire(d: Demande) {
   const destinataire = process.env.RESERVATION_EMAIL_TO || tr.user;
   const admin = process.env.NEXT_PUBLIC_BASE_URL ? `${process.env.NEXT_PUBLIC_BASE_URL.replace(/\/$/, "")}/reservations` : null;
 
+  const paye = !!d.payeEnLigne;
   const texte = [
-    `Nouvelle demande de réservation — ${d.evenement}`,
+    paye ? `Réservation PAYÉE EN LIGNE — ${d.evenement}` : `Nouvelle demande de réservation — ${d.evenement}`,
     `Référence : ${d.reference}`,
     "",
     `Client : ${d.nom}`,
@@ -100,7 +107,8 @@ async function emailProprietaire(d: Demande) {
     `Email : ${d.email}`,
     "",
     ...lignesTexte(d),
-    `Total indicatif : ${prixAffiche(d.total)}`,
+    `${paye ? "Total" : "Total indicatif"} : ${prixAffiche(d.total)}`,
+    ...(paye ? ["", "Paiement reçu par Stripe : la réservation est confirmée automatiquement, inutile de rappeler le client."] : []),
     ...(d.message ? ["", `Message : ${d.message}`] : []),
     "",
     "Répondez à cet email pour écrire directement au client.",
@@ -114,6 +122,7 @@ ${ligneHtml("Téléphone", `<a href="${lienTelephone(d.telephone)}" style="color
 ${ligneHtml("Email", `<a href="mailto:${echapper(d.email)}" style="color:#8f6320">${echapper(d.email)}</a>`)}
 </table>
 ${detailHtml(d)}
+${paye ? `<p style="margin:16px 0 0;padding:12px 14px;background:#e8f5ee;border-radius:8px;color:#1f5e3d">Paiement reçu par Stripe : la réservation est <strong>confirmée automatiquement</strong>, inutile de rappeler le client.</p>` : ""}
 ${d.message ? `<p style="margin:16px 0 0;padding:12px 14px;background:#f6f3ee;border-radius:8px;white-space:pre-wrap">${echapper(d.message)}</p>` : ""}
 <p style="margin:20px 0 0;color:#6b645c;font-size:14px">Répondez à cet email pour écrire directement au client${admin ? `, ou <a href="${admin}" style="color:#8f6320">ouvrez toutes les demandes</a>` : ""}.</p>`;
 
@@ -121,9 +130,9 @@ ${d.message ? `<p style="margin:16px 0 0;padding:12px 14px;background:#f6f3ee;bo
     from: { name: `${d.etablissement.nom} — Réservations`, address: tr.user },
     to: destinataire,
     replyTo: { name: d.nom, address: d.email },
-    subject: `Réservation ${d.evenement} — ${d.nom} — ${resume(d)}`,
+    subject: `${paye ? "PAYÉE ✓ " : ""}Réservation ${d.evenement} — ${d.nom} — ${resume(d)}`,
     text: texte,
-    html: gabarit("Nouvelle demande de réservation", corps),
+    html: gabarit(paye ? "Réservation payée en ligne" : "Nouvelle demande de réservation", corps),
   });
   return true;
 }
@@ -132,33 +141,49 @@ async function emailClient(d: Demande) {
   const tr = transporteur();
   if (!tr) return false;
   const tel = telephoneAffiche(d.etablissement.telephone);
+  const paye = !!d.payeEnLigne;
+  const suite = paye
+    ? `Votre réservation est confirmée et réglée. Le soir même, donnez simplement votre nom (ou la référence ${d.reference}) à l'entrée.`
+    : `Votre réservation n'est pas encore confirmée : le ${d.etablissement.nom} vous recontacte au ${telephoneAffiche(d.telephone)} pour la confirmer. Le règlement se fait sur place, le soir même.`;
 
   const texte = [
     `Bonjour ${d.nom},`,
     "",
-    `Nous avons bien reçu votre demande de réservation pour le ${d.evenement}.`,
+    paye
+      ? `Merci ! Votre paiement est bien reçu : votre réservation pour le ${d.evenement} est confirmée.`
+      : `Nous avons bien reçu votre demande de réservation pour le ${d.evenement}.`,
     `Référence : ${d.reference}`,
     "",
     ...lignesTexte(d),
-    `Total indicatif : ${prixAffiche(d.total)}`,
+    `${paye ? "Total" : "Total indicatif"} : ${prixAffiche(d.total)}`,
     "",
-    `Votre réservation n'est pas encore confirmée : le ${d.etablissement.nom} vous recontacte au ${telephoneAffiche(d.telephone)} pour la confirmer. Aucun paiement en ligne : le règlement se fait sur place, le soir même.`,
+    suite,
     `Une question ? Appelez le ${tel} ou répondez à cet email.`,
   ].join("\n");
 
   const corps = `<p style="margin:0 0 12px">Bonjour ${echapper(d.nom)},</p>
-<p style="margin:0 0 12px">Nous avons bien reçu votre demande pour le <strong>${echapper(d.evenement)}</strong>. Référence : <strong>${d.reference}</strong>.</p>
+<p style="margin:0 0 12px">${
+    paye
+      ? `Merci ! Votre paiement est bien reçu : votre réservation pour le <strong>${echapper(d.evenement)}</strong> est <strong>confirmée</strong>.`
+      : `Nous avons bien reçu votre demande pour le <strong>${echapper(d.evenement)}</strong>.`
+  } Référence : <strong>${d.reference}</strong>.</p>
 ${detailHtml(d)}
-<p style="margin:20px 0 0;padding:12px 14px;background:#f6f3ee;border-radius:8px">Votre réservation <strong>n'est pas encore confirmée</strong> : nous vous recontactons au ${telephoneAffiche(d.telephone)} pour la confirmer. Aucun paiement en ligne : le règlement se fait sur place, le soir même.</p>
+<p style="margin:20px 0 0;padding:12px 14px;background:${paye ? "#e8f5ee" : "#f6f3ee"};border-radius:8px">${
+    paye
+      ? `Votre réservation est <strong>confirmée et réglée</strong>. Le soir même, donnez simplement votre nom (ou la référence ${d.reference}) à l'entrée.`
+      : `Votre réservation <strong>n'est pas encore confirmée</strong> : nous vous recontactons au ${telephoneAffiche(d.telephone)} pour la confirmer. Le règlement se fait sur place, le soir même.`
+  }</p>
 <p style="margin:16px 0 0;color:#6b645c;font-size:14px">Une question ? Appelez le <a href="${lienTelephone(d.etablissement.telephone)}" style="color:#8f6320">${tel}</a> ou répondez à cet email.</p>`;
 
   await tr.t.sendMail({
     from: { name: d.etablissement.nom, address: tr.user },
     to: { name: d.nom, address: d.email },
     replyTo: process.env.RESERVATION_EMAIL_TO || tr.user,
-    subject: `Votre demande de réservation au ${d.etablissement.nom} (${d.reference})`,
+    subject: paye
+      ? `Réservation confirmée au ${d.etablissement.nom} (${d.reference})`
+      : `Votre demande de réservation au ${d.etablissement.nom} (${d.reference})`,
     text: texte,
-    html: gabarit("Demande bien reçue", corps),
+    html: gabarit(paye ? "Réservation confirmée" : "Demande bien reçue", corps),
   });
   return true;
 }
@@ -169,7 +194,7 @@ async function smsProprietaire(d: Demande) {
   const user = process.env.FREE_MOBILE_USER;
   const pass = process.env.FREE_MOBILE_API_KEY;
   if (!user || !pass) return false;
-  const msg = `${d.etablissement.nom} - Réservation ${d.reference}\n${d.nom} - ${telephoneAffiche(d.telephone)}\n${resume(d)} - ${prixAffiche(d.total)}${
+  const msg = `${d.etablissement.nom} - ${d.payeEnLigne ? "PAYÉE EN LIGNE " : ""}Réservation ${d.reference}\n${d.nom} - ${telephoneAffiche(d.telephone)}\n${resume(d)} - ${prixAffiche(d.total)}${
     d.bouteilles.length ? `\nBouteille(s) : ${d.bouteilles.join(", ")}` : ""
   }${d.paiement ? `\nRèglement : ${d.paiement}` : ""}`;
   const url = `https://smsapi.free-mobile.fr/sendmsg?user=${encodeURIComponent(user)}&pass=${encodeURIComponent(pass)}&msg=${encodeURIComponent(msg)}`;

@@ -1,11 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
-import { ArrowRight, Loader2, Minus, Plus } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ArrowRight, CreditCard, Loader2, Lock, Minus, Phone, Plus, X } from "lucide-react";
 import type { GroupeBoissons } from "@/lib/boissons";
 import type { CodeOption, OptionReservable } from "@/lib/evenement";
 import { prixAffiche } from "@/lib/format";
-import { MODES_PAIEMENT, libellePaiement, partEspecesValide, type ModePaiement } from "@/lib/paiement";
+import { MODES_SUR_PLACE, libellePaiement, partEspecesValide, type ModePaiement } from "@/lib/paiement";
 import { memoriserDemande } from "@/components/vitrine/demande-envoyee";
 import { useRemplacerPage } from "@/components/vitrine/navigation";
 
@@ -14,6 +14,15 @@ interface Props {
   bouteilles: GroupeBoissons[];
   boissons: GroupeBoissons[];
   inclus: string;
+  /**
+   * Stripe configuré. Le choix « Payer en ligne » est toujours proposé ; tant
+   * qu'il ne l'est pas, valider affiche une bulle avec le numéro du NOX.
+   */
+  paiementDisponible: boolean;
+  /** Numéro du NOX : affiché et lien d'appel (tel:). */
+  telephoneNox: { affiche: string; lien: string };
+  /** Places Early Bird encore disponibles (null : inconnu). */
+  earlyRestantes: number | null;
 }
 
 type Champ = "places" | "bouteilles" | "nom" | "telephone" | "email" | "paiement" | "especes";
@@ -72,7 +81,53 @@ function ListeBoissons({ groupes, vide }: { groupes: GroupeBoissons[]; vide: str
   );
 }
 
-export function ReservationForm({ options, bouteilles, boissons, inclus }: Props) {
+const BULLE_INDISPONIBLE =
+  "Le paiement par carte en ligne n'est pas encore disponible. Appelez-nous pour réserver, ou choisissez de régler sur place : votre demande sera bien enregistrée.";
+
+/** Bulle en bas de l'écran quand le paiement en ligne ne fonctionne pas. */
+function BulleIndisponible({
+  texte,
+  telephone,
+  onSurPlace,
+  onFermer,
+}: {
+  texte: string;
+  telephone: { affiche: string; lien: string };
+  onSurPlace: () => void;
+  onFermer: () => void;
+}) {
+  const appel = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    appel.current?.focus();
+    const echap = (e: KeyboardEvent) => e.key === "Escape" && onFermer();
+    window.addEventListener("keydown", echap);
+    return () => window.removeEventListener("keydown", echap);
+  }, [onFermer]);
+
+  return (
+    <div className="vt-bulle" role="alertdialog" aria-labelledby="vt-bulle-titre" aria-describedby="vt-bulle-texte">
+      <button type="button" className="vt-bulle__fermer" onClick={onFermer} aria-label="Fermer">
+        <X className="size-4" aria-hidden="true" />
+      </button>
+      <p id="vt-bulle-titre" className="vt-bulle__titre">
+        <CreditCard className="size-4" aria-hidden="true" /> Paiement en ligne indisponible
+      </p>
+      <p id="vt-bulle-texte" className="vt-bulle__texte">
+        {texte}
+      </p>
+      <div className="vt-bulle__actions">
+        <a ref={appel} href={telephone.lien} className="vt-bouton vt-bouton--or">
+          <Phone className="size-4" aria-hidden="true" /> {telephone.affiche}
+        </a>
+        <button type="button" className="vt-bulle__lien" onClick={onSurPlace}>
+          Régler sur place
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function ReservationForm({ options, bouteilles, boissons, inclus, paiementDisponible, telephoneNox, earlyRestantes }: Props) {
   const id = useId();
   const remplacerPage = useRemplacerPage();
   const [quantites, setQuantites] = useState<Record<CodeOption, number>>({ early: 0, normal: 0, vip: 0 });
@@ -83,11 +138,16 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [paiement, setPaiement] = useState<ModePaiement | null>(null);
+  const payerEnLigne = paiement === "en_ligne";
+  /** Quantité maximale d'une option (quota Early Bird restant compris). */
+  const maxOption = (o: OptionReservable) => (o.code === "early" && earlyRestantes !== null ? Math.min(o.max, earlyRestantes) : o.max);
   const [especes, setEspeces] = useState(""); // part en espèces, euros entiers
   const [site, setSite] = useState(""); // pot de miel anti-robots
   const [tente, setTente] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [erreurServeur, setErreurServeur] = useState<string | null>(null);
+  /** Bulle « paiement en ligne indisponible » : texte affiché, ou null si fermée. */
+  const [bulle, setBulle] = useState<string | null>(null);
 
   const lignes = options.filter((o) => quantites[o.code] > 0);
   const total = lignes.reduce((n, o) => n + quantites[o.code] * o.prix, 0);
@@ -104,7 +164,7 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
   if (nom.trim().length < 2) erreurs.nom = "Indiquez votre nom et prénom.";
   if (!telephoneValide(telephone)) erreurs.telephone = "Indiquez un numéro valide, par exemple 06 12 34 56 78.";
   if (!EMAIL.test(email.trim())) erreurs.email = "Indiquez une adresse email valide.";
-  if (!paiement) erreurs.paiement = "Choisissez comment vous réglerez sur place.";
+  if (!paiement) erreurs.paiement = "Choisissez de payer en ligne ou de régler sur place.";
   if (paiement === "mixte" && !partOk)
     erreurs.especes =
       partEspeces === null
@@ -126,6 +186,11 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
       document.getElementById(`${id}-${premier}`)?.focus();
       return;
     }
+    if (payerEnLigne && !paiementDisponible) {
+      setBulle(BULLE_INDISPONIBLE);
+      return;
+    }
+    setBulle(null);
     setEnvoi(true);
     try {
       const res = await fetch("/api/reservations", {
@@ -146,6 +211,12 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (payerEnLigne && (res.status === 502 || res.status === 503)) {
+          // Paiement en ligne en panne : la bulle donne le numéro à appeler.
+          setBulle(res.status === 502 && data.erreur ? data.erreur : BULLE_INDISPONIBLE);
+          setEnvoi(false);
+          return;
+        }
         setErreurServeur(data.erreur ?? "Votre demande n'a pas pu être envoyée. Réessayez ou appelez-nous.");
         setEnvoi(false);
         return;
@@ -154,6 +225,7 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
         reference: data.reference,
         total: data.total,
         emailClient: !!data.emailClient,
+        enLigne: !!data.paiementUrl,
         recap: [
           ...lignes.map((o) => `${quantites[o.code]} × ${o.nom}`),
           ...choixBouteilles.slice(0, nbTables).map((b) => `Bouteille : ${b}`),
@@ -164,6 +236,11 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
         telephone: telephoneLisible(telephone),
         email: email.trim(),
       });
+      if (data.paiementUrl) {
+        // Page de paiement sécurisée Stripe ; retour sur /billetterie/confirmation.
+        window.location.assign(data.paiementUrl);
+        return;
+      }
       // La confirmation REMPLACE le formulaire dans l'historique : le bouton retour
       // ramène à la page d'avant, sans repasser par un formulaire vide (ni renvoi en double).
       remplacerPage("/billetterie/confirmation");
@@ -189,12 +266,25 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
           >
             {options.map((o) => {
               const q = quantites[o.code];
+              const max = maxOption(o);
+              const complet = max === 0;
               return (
-                <div key={o.code} className="vt-panneau vt-option p-5" data-actif={q > 0}>
+                <div key={o.code} className="vt-panneau vt-option p-5" data-actif={q > 0} data-complet={complet || undefined}>
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="min-w-0">
                       <p className="font-medium">{o.nom}</p>
-                      {o.detail && <p className="vt-aide mt-0.5">{o.detail}</p>}
+                      {complet ? (
+                        <p className="vt-aide mt-0.5 font-medium text-[var(--bronze)]">Complet : toutes les places Early Bird sont parties.</p>
+                      ) : (
+                        <>
+                          {o.detail && <p className="vt-aide mt-0.5">{o.detail}</p>}
+                          {o.code === "early" && earlyRestantes !== null && earlyRestantes <= 15 && (
+                            <p className="vt-aide mt-0.5 font-medium text-[var(--bronze)]">
+                              Plus que {earlyRestantes} place{earlyRestantes > 1 ? "s" : ""}
+                            </p>
+                          )}
+                        </>
+                      )}
                       <p className="vt-display mt-1 text-lg font-semibold text-[var(--bronze)]">
                         {prixAffiche(o.prix)}
                         <span className="ml-1 font-[family-name:var(--body)] text-sm font-normal text-[var(--encre-2)]">
@@ -202,7 +292,7 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
                         </span>
                       </p>
                     </div>
-                    <Quantite valeur={q} max={o.max} onChange={(v) => changerQuantite(o.code, v)} libelle={o.nom} />
+                    <Quantite valeur={q} max={max} onChange={(v) => changerQuantite(o.code, v)} libelle={o.nom} />
                   </div>
 
                   {o.code === "vip" && q > 0 && (
@@ -349,30 +439,52 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
         <fieldset>
           <legend className="vt-display text-2xl font-semibold">4. Votre règlement</legend>
           <p className="vt-aide mt-1">
-            Aucun paiement en ligne : vous réglez sur place, le soir même. Dites-nous comment, pour que nous préparions
-            votre arrivée.
+            Payez maintenant par carte pour une réservation confirmée tout de suite, ou réglez sur place le soir même.
           </p>
           <div
             id={`${id}-paiement`}
             tabIndex={-1}
-            className="mt-5 grid gap-3 outline-none sm:grid-cols-3"
+            className="mt-5 space-y-3 outline-none"
             aria-describedby={montrer("paiement") ? `${id}-paiement-err` : undefined}
           >
-            {MODES_PAIEMENT.map((m) => (
-              <label key={m.code} className="vt-panneau vt-option vt-choix p-4" data-actif={paiement === m.code}>
+            <label className="vt-panneau vt-option vt-choix p-5" data-actif={payerEnLigne}>
                 <input
                   type="radio"
                   name={`${id}-mode`}
-                  value={m.code}
-                  checked={paiement === m.code}
-                  onChange={() => setPaiement(m.code)}
+                  value="en_ligne"
+                  checked={payerEnLigne}
+                  onChange={() => setPaiement("en_ligne")}
                 />
-                <span>
-                  <span className="block font-medium">{m.nom}</span>
-                  <span className="vt-aide block">{m.detail}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+                    <CreditCard className="size-4 text-[var(--bronze)]" aria-hidden="true" /> Payer maintenant en ligne
+                    <span className="rounded-full bg-[var(--or-clair)] px-2 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--noir)]">
+                      Confirmée aussitôt
+                    </span>
+                  </span>
+                  <span className="vt-aide mt-1 block">
+                    Carte bancaire, Visa, Mastercard, Apple Pay ou Google Pay. Rien à régler à l&apos;entrée : votre nom suffit.
+                  </span>
                 </span>
               </label>
-            ))}
+            <p className="vt-label pt-2">Ou régler sur place, le soir même</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {MODES_SUR_PLACE.map((m) => (
+                <label key={m.code} className="vt-panneau vt-option vt-choix p-4" data-actif={paiement === m.code}>
+                  <input
+                    type="radio"
+                    name={`${id}-mode`}
+                    value={m.code}
+                    checked={paiement === m.code}
+                    onChange={() => setPaiement(m.code)}
+                  />
+                  <span>
+                    <span className="block font-medium">{m.nom}</span>
+                    <span className="vt-aide block">{m.detail}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
           </div>
           {montrer("paiement") && (
             <p id={`${id}-paiement-err`} className="vt-erreur mt-2">
@@ -436,7 +548,7 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
             </ul>
           )}
           <div className="mt-4 flex items-baseline justify-between border-t border-[var(--filet)] pt-4">
-            <span className="font-medium">Total indicatif</span>
+            <span className="font-medium">{payerEnLigne ? "Total à payer" : "Total indicatif"}</span>
             <span className="vt-display text-2xl font-semibold tabular-nums">{prixAffiche(total)}</span>
           </div>
           {reglement && (
@@ -446,7 +558,9 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
             </p>
           )}
           <p className="vt-aide mt-3 leading-relaxed">
-            Aucun paiement en ligne : le NOX vous recontacte pour confirmer, et vous réglez sur place le soir même.
+            {payerEnLigne
+              ? "Vous allez être redirigé vers la page de paiement sécurisée Stripe. Votre réservation est confirmée dès le paiement reçu."
+              : "Le NOX vous recontacte pour confirmer, et vous réglez sur place le soir même."}
           </p>
 
           {erreurServeur && (
@@ -458,7 +572,12 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
           <button type="submit" className="vt-bouton vt-bouton--noir mt-5 w-full" disabled={envoi}>
             {envoi ? (
               <>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Envoi en cours…
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />{" "}
+                {payerEnLigne ? "Ouverture du paiement…" : "Envoi en cours…"}
+              </>
+            ) : payerEnLigne ? (
+              <>
+                <Lock className="size-4" aria-hidden="true" /> Payer {total > 0 ? prixAffiche(total) : ""} en ligne
               </>
             ) : (
               <>
@@ -466,8 +585,25 @@ export function ReservationForm({ options, bouteilles, boissons, inclus }: Props
               </>
             )}
           </button>
+          {payerEnLigne && (
+            <p className="vt-aide mt-3 flex items-center justify-center gap-1.5 text-center text-xs">
+              <Lock className="size-3" aria-hidden="true" /> Paiement sécurisé par Stripe · 3D Secure
+            </p>
+          )}
         </div>
       </aside>
+
+      {bulle && (
+        <BulleIndisponible
+          texte={bulle}
+          telephone={telephoneNox}
+          onSurPlace={() => {
+            setPaiement("carte");
+            setBulle(null);
+          }}
+          onFermer={() => setBulle(null)}
+        />
+      )}
     </form>
   );
 }

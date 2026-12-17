@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { carteFontClasses } from "@/lib/carte-fonts";
 import { REVEILLON } from "@/lib/evenement";
 import { chargerVitrine } from "@/lib/vitrine";
-import { LogoNox } from "@/components/vitrine/Logo";
+import { LogoRond } from "@/components/vitrine/LogoRond";
 import { LienRetour } from "@/components/vitrine/navigation";
 import "../vitrine.css";
 
@@ -16,7 +16,7 @@ export default async function LayoutReservation({ children }: { children: React.
     <div className={`vt flex min-h-screen flex-col ${carteFontClasses}`}>
       <nav className="mx-auto flex h-20 w-full max-w-6xl items-center justify-between px-5 sm:px-8">
         <Link href="/" className="text-2xl" aria-label={`${v.nom}, accueil`}>
-          <LogoNox nom={v.nom} />
+          <LogoRond taille={48} nom={v.nom} prioritaire />
         </Link>
         <LienRetour href="/#reveillon" className="vt-nav-lien inline-flex items-center gap-2">
           <ArrowLeft className="size-4" aria-hidden="true" /> Retour
