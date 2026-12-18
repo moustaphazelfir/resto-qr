@@ -27,7 +27,6 @@ export default async function Vitrine() {
   const { rue, ville, codeVille } = decouperAdresse(v.adresse);
   const avecReveillon = reveillonVisible();
   const { date } = REVEILLON;
-  const ouverture = REVEILLON.programme[0].heure.split(/\s/)[0]; // « 20h00 »
 
   return (
     <div className={`vt ${carteFontClasses}`}>
@@ -114,26 +113,13 @@ export default async function Vitrine() {
           <>
             {/* ---- Titre, compte à rebours (l'affiche est dans le bandeau d'accueil) ---- */}
             <section id="reveillon" aria-labelledby="titre-reveillon" className="vt-soiree">
-              <div className="mx-auto max-w-3xl px-5 py-20 text-center sm:px-8 sm:py-24">
+              <div className="mx-auto max-w-3xl px-5 py-16 text-center sm:px-8 sm:py-20">
                 <div>
-                  <p className="text-[0.8125rem] font-medium uppercase tracking-[0.22em] text-[var(--or)]">
-                    {v.nom} · {ville || "Mâcon"}
-                  </p>
-                  <h2 id="titre-reveillon" className="vt-display vt-or-vif vt-titre-evenement mt-5 font-semibold">
-                    {REVEILLON.titre}
+                  {/* Titre, date et accroche figurent déjà sur l'affiche du bandeau : pas de doublon. */}
+                  <h2 id="titre-reveillon" className="sr-only">
+                    {REVEILLON.titre}, {REVEILLON.theme} : compte à rebours
                   </h2>
-                  <p className="vt-display mt-4 text-[1.375rem] uppercase tracking-[0.08em] text-[var(--or-clair)] sm:text-2xl">
-                    {REVEILLON.theme} · {REVEILLON.dressCode}
-                  </p>
-                  <p className="mt-7 text-[1.0625rem] text-[var(--encre)]">
-                    <strong className="font-semibold text-[var(--or-clair)]">
-                      {date.jourSemaine} {date.jour} {date.mois} {date.annee}
-                    </strong>
-                    , dès {ouverture}
-                  </p>
-                  <p className="mx-auto mt-3 max-w-lg text-[1.0625rem] leading-relaxed text-[var(--encre-2)]">{REVEILLON.accroche}</p>
-
-                  <p className="mt-10 text-[0.8125rem] font-medium uppercase tracking-[0.22em] text-[var(--or)]">Minuit dans</p>
+                  <p className="text-[0.8125rem] font-medium uppercase tracking-[0.22em] text-[var(--or)]">Minuit dans</p>
                   <DecompteCases cible={REVEILLON.minuit} className="mx-auto mt-3 justify-center" />
 
                   <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
